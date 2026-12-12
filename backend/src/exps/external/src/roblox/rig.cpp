@@ -37,6 +37,16 @@ const char* part(const std::string& name, Type type) {
     return "";
 }
 
+const char* const* chain(int index) {
+    static const char* const parts[][3] = {
+        {"LeftUpperArm", "LeftLowerArm", "LeftHand"},
+        {"RightUpperArm", "RightLowerArm", "RightHand"},
+        {"LeftUpperLeg", "LeftLowerLeg", "LeftFoot"},
+        {"RightUpperLeg", "RightLowerLeg", "RightFoot"}
+    };
+    return index >= 0 && index < 4 ? parts[index] : nullptr;
+}
+
 bool bodyPart(const std::string& name, Type type) {
     static const char* r6Parts[] = { // https://create.roblox.com/docs/reference/engine/enums/BodyPart
         "Head",

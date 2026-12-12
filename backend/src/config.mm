@@ -201,6 +201,8 @@ static bool parse(id value, std::vector<int>& out, bool mouse) {
         return false;
 
     std::string text = [value UTF8String];
+    if (text.empty())
+        return true;
     size_t start = 0;
     while (start < text.size()) {
         auto end = text.find('+', start);
@@ -221,9 +223,7 @@ static bool parse(id value, std::vector<int>& out, bool mouse) {
 }
 
 static bool bindable(const std::string& group, const std::string& field) {
-    return field == "toggle" || ((group == "aimbot" || group == "clicktp") && field == "trigger") ||
-        (group == "fly" && (field == "forward" || field == "back" || field == "left" ||
-        field == "right" || field == "up" || field == "down"));
+    return field == "toggle" || ((group == "aimbot" || group == "clicktp" || group == "desync") && field == "trigger") || (group == "fly" && (field == "forward" || field == "back" || field == "left" || field == "right" || field == "up" || field == "down"));
 }
 
 std::vector<int> Data::binding(const char* group, const char* field) const {
@@ -248,6 +248,7 @@ void Data::read() {
     }
 
     esp.enabled = boolean("esp", "enabled");
+    esp.style = text("esp", "style");
     esp.toggle = binding("esp", "toggle");
     esp.stabilizer = boolean("esp", "stabilizer");
     esp.smoothing = boolean("esp", "smoothing");
@@ -279,6 +280,16 @@ void Data::read() {
     fovcircle.radius = number("fovcircle", "radius");
     fovcircle.thickness = number("fovcircle", "thickness");
     fovcircle.color = text("fovcircle", "color");
+
+    radar.enabled = boolean("radar", "enabled");
+    radar.buildings = boolean("radar", "buildings");
+    radar.players = boolean("radar", "players");
+    radar.playerGlow = boolean("radar", "player_glow");
+    radar.allowLocalplayerTeam = boolean("radar", "allow_localplayer_team");
+    radar.setRoofOpacity = boolean("radar", "set_roof_opacity");
+    radar.humanoids = boolean("radar", "humanoids");
+    radar.size = number("radar", "size");
+    radar.roofOpacity = std::clamp(number("radar", "roof_opacity"), 0.0f, 100.0f);
 
     triggerbot.enabled = boolean("triggerbot", "enabled");
     triggerbot.toggle = binding("triggerbot", "toggle");
@@ -353,10 +364,35 @@ void Data::read() {
 
     noclip.enabled = boolean("noclip", "enabled");
     noclip.toggle = binding("noclip", "toggle");
+
+    desync.enabled = boolean("desync", "enabled");
+    desync.trigger = binding("desync", "trigger");
+
+    chams.enabled = esp.enabled && esp.style == "Engine_Chams";
+    chams.style = text("chams", "style");
+    auto color = text("chams", "color");
+    const std::string colors[] = {"Red", "Green", "Yellow", "Blue", "Pink", "Cyan", "Normal"};
+    chams.colorIndex = 1;
+    for (int i = 0; i < 7; i++)
+        if (color == colors[i]) chams.colorIndex = i;
+    chams.friendcheck = boolean("chams", "friendcheck");
+    chams.humanoids = boolean("chams", "humanoids");
+    chams.allowLocalplayer = boolean("chams", "allow_localplayer");
+    chams.allowLocalplayerTeam = boolean("chams", "allow_localplayer_team");
 }
 
 static bool boolean(id value) {
     return [value isKindOfClass:[NSNumber class]] && CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID();
+}
+
+static void migrateColor(NSMutableDictionary* chams) {
+    id old = chams[@"color_index"];
+    NSArray* colors = @[@"Red", @"Green", @"Yellow", @"Blue", @"Pink", @"Cyan", @"Normal"];
+    if (!chams[@"color"] && [old isKindOfClass:[NSNumber class]] && !boolean(old)) {
+        NSInteger index = [old integerValue];
+        if (index >= 0 && index < (NSInteger)colors.count) chams[@"color"] = colors[index];
+    }
+    [chams removeObjectForKey:@"color_index"];
 }
 
 std::vector<std::pair<std::string, std::vector<int>>> Data::toggles() const {
@@ -380,6 +416,77 @@ Data parse(const std::string& text) {
         id root = [NSJSONSerialization JSONObjectWithData:bytes options:NSJSONReadingJSON5Allowed error:nil];
         if (![root isKindOfClass:[NSDictionary class]])
             return {};
+        if ([root[@"chams"] isKindOfClass:[NSDictionary class]]) {
+            NSMutableDictionary* updated = [root mutableCopy];
+            NSMutableDictionary* chams = [root[@"chams"] mutableCopy];
+            migrateColor(chams);
+            [chams removeObjectsForKeys:@[@"solid_fill", @"solid_opacity", @"solid_color"]];
+            [chams removeObjectForKey:@"mode"];
+            BOOL oldOn = [chams[@"enabled"] boolValue];
+            [chams removeObjectForKey:@"enabled"];
+            updated[@"chams"] = chams;
+            root = updated;
+            if (![root[@"esp"] isKindOfClass:[NSDictionary class]]) oldOn = NO;
+            if (oldOn) {
+                NSMutableDictionary* esp = [root[@"esp"] mutableCopy];
+                if (!esp[@"style"]) esp[@"style"] = @"Engine_Chams";
+                NSMutableDictionary* next = [root mutableCopy];
+                next[@"esp"] = esp;
+                root = next;
+            }
+        }
+        if ([root[@"esp"] isKindOfClass:[NSDictionary class]]) {
+            NSMutableDictionary* cleanRoot = [root mutableCopy];
+            NSMutableDictionary* esp = [root[@"esp"] mutableCopy];
+            if (!esp[@"skeleton"]) esp[@"skeleton"] = @NO;
+            if (!esp[@"tracers"]) esp[@"tracers"] = @NO;
+            id oldMode = esp[@"mode"];
+            if (!esp[@"style"]) esp[@"style"] = [oldMode isEqualToString:@"Engine_Chams"] ? @"Engine_Chams" : @"2D_Box";
+            if ([esp[@"style"] isKindOfClass:[NSString class]] && [esp[@"style"] isEqualToString:@"Camera"]) esp[@"style"] = @"2D_Camera";
+            [esp removeObjectForKey:@"mode"];
+            cleanRoot[@"esp"] = esp;
+            root = cleanRoot;
+        }
+        id style = root[@"chams"][@"style"];
+        if ([style isKindOfClass:[NSNumber class]] && !boolean(style)) {
+            NSMutableDictionary* updated = [root mutableCopy];
+            NSMutableDictionary* chams = [root[@"chams"] mutableCopy];
+            chams[@"style"] = [style intValue] == 1 ? @"Wireframe" : @"Ghost";
+            updated[@"chams"] = chams;
+            root = updated;
+        }
+        if ([root[@"radar"] isKindOfClass:[NSDictionary class]] && !root[@"radar"][@"shape"]) {
+            NSMutableDictionary* updated = [root mutableCopy];
+            NSMutableDictionary* radar = [root[@"radar"] mutableCopy];
+            radar[@"shape"] = @"Square";
+            updated[@"radar"] = radar;
+            root = updated;
+        }
+        if ([root[@"radar"] isKindOfClass:[NSDictionary class]]) {
+            NSMutableDictionary* updated = [root mutableCopy];
+            NSMutableDictionary* radar = [root[@"radar"] mutableCopy];
+            if (!radar[@"shape"]) radar[@"shape"] = @"Square";
+            if (!radar[@"player_glow"]) radar[@"player_glow"] = @YES;
+            if (!radar[@"allow_localplayer_team"]) radar[@"allow_localplayer_team"] = @NO;
+            if (!radar[@"set_roof_opacity"]) radar[@"set_roof_opacity"] = @YES;
+            if (!radar[@"roof_opacity"]) radar[@"roof_opacity"] = @20;
+            if (!radar[@"humanoids"]) radar[@"humanoids"] = @NO;
+            if (!radar[@"target_display"]) radar[@"target_display"] = @"3D_Parts";
+            else if ([radar[@"target_display"] isEqualToString:@"2D Dot"]) radar[@"target_display"] = @"2D_Dot";
+            else if ([radar[@"target_display"] isEqualToString:@"3D Parts"]) radar[@"target_display"] = @"3D_Parts";
+            [radar removeObjectForKey:@"outlines"];
+            [radar removeObjectForKey:@"fill_transparency"];
+            [radar removeObjectForKey:@"color"];
+            updated[@"radar"] = radar;
+            root = updated;
+        }
+        if ([root[@"whitelist"] isKindOfClass:[NSDictionary class]] && root[@"whitelist"][@"radar"]) {
+            NSMutableDictionary* updated = [root mutableCopy];
+            NSMutableDictionary* whitelist = [root[@"whitelist"] mutableCopy];
+            [whitelist removeObjectForKey:@"radar"];
+            updated[@"whitelist"] = whitelist;
+            root = updated;
+        }
         for (id group in root) {
             id section = root[group];
             if (![section isKindOfClass:[NSDictionary class]])
@@ -442,7 +549,11 @@ bool updateSettings(Data& data, const std::string& group, const std::string& jso
             if (!before)
                 return false;
             bool valid = false;
-            if (bindable(group, [key UTF8String])) {
+            if (group == "chams" && [key isEqualToString:@"style"] && [before isKindOfClass:[NSString class]] && [after isKindOfClass:[NSNumber class]] && !boolean(after)) {
+                double n = [after doubleValue];
+                valid = n == 0 || n == 1;
+                if (valid) after = n == 1 ? @"Wireframe" : @"Ghost";
+            } else if (bindable(group, [key UTF8String])) {
                 std::vector<int> codes;
                 valid = !boolean(after) && parse(after, codes, [key isEqualToString:@"trigger"]);
             } else if (boolean(before)) {
@@ -453,6 +564,8 @@ bool updateSettings(Data& data, const std::string& group, const std::string& jso
                 valid = valid && std::isfinite(n);
                 if (CFNumberIsFloatType((__bridge CFNumberRef)before)) {
                     valid = valid && std::abs(n) <= std::numeric_limits<float>::max();
+                    if (group == "radar" && [key isEqualToString:@"roof_opacity"])
+                        valid = valid && n >= 0 && n <= 100;
                     after = @(n);
                 } else {
                     valid = valid && n == std::trunc(n) &&
@@ -470,6 +583,16 @@ bool updateSettings(Data& data, const std::string& group, const std::string& jso
                 if (valid && group == "aimbot" && [key isEqualToString:@"closest_to"])
                     valid = [after isEqualToString:@"Player"] || [after isEqualToString:@"Mouse"] ||
                         [after isEqualToString:@"Hybrid"];
+                if (valid && group == "esp" && [key isEqualToString:@"style"])
+                    valid = [after isEqualToString:@"2D_Box"] || [after isEqualToString:@"3D_Box"] || [after isEqualToString:@"2D_Camera"] || [after isEqualToString:@"Engine_Chams"];
+                if (valid && group == "radar" && [key isEqualToString:@"shape"])
+                    valid = [after isEqualToString:@"Square"] || [after isEqualToString:@"Circle"];
+                if (valid && group == "radar" && [key isEqualToString:@"target_display"])
+                    valid = [after isEqualToString:@"2D_Dot"] || [after isEqualToString:@"3D_Parts"];
+                if (valid && group == "chams" && [key isEqualToString:@"style"])
+                    valid = [after isEqualToString:@"Wireframe"] || [after isEqualToString:@"Ghost"];
+                if (valid && group == "chams" && [key isEqualToString:@"color"])
+                    valid = [@[@"Red", @"Green", @"Yellow", @"Blue", @"Pink", @"Cyan", @"Normal"] containsObject:after];
                 Range bounds;
                 if (valid && rangeValue([before UTF8String], bounds))
                     valid = rangeValue([after UTF8String], bounds);
@@ -521,6 +644,29 @@ bool State::load(const std::string& json) {
 
         std::lock_guard hold(lock);
         Data next = values;
+
+        NSMutableDictionary* normalized = [root mutableCopy];
+        NSMutableDictionary* chams = [root[@"chams"] isKindOfClass:[NSDictionary class]] ? [root[@"chams"] mutableCopy] : nil;
+        BOOL oldChamsOn = [chams[@"enabled"] boolValue];
+        if (chams) {
+            migrateColor(chams);
+            [chams removeObjectsForKeys:@[@"enabled", @"mode", @"solid_fill", @"solid_opacity", @"solid_color"]];
+            normalized[@"chams"] = chams;
+        }
+        if ([root[@"esp"] isKindOfClass:[NSDictionary class]]) {
+            NSMutableDictionary* esp = [root[@"esp"] mutableCopy];
+            id oldMode = esp[@"mode"];
+            if (!esp[@"style"]) esp[@"style"] = oldChamsOn || [oldMode isEqualToString:@"Engine_Chams"] ? @"Engine_Chams" : @"2D_Box";
+            if ([esp[@"style"] isKindOfClass:[NSString class]] && [esp[@"style"] isEqualToString:@"Camera"]) esp[@"style"] = @"2D_Camera";
+            [esp removeObjectForKey:@"mode"];
+            normalized[@"esp"] = esp;
+        }
+        if ([root[@"whitelist"] isKindOfClass:[NSDictionary class]]) {
+            NSMutableDictionary* whitelist = [root[@"whitelist"] mutableCopy];
+            [whitelist removeObjectForKey:@"radar"];
+            normalized[@"whitelist"] = whitelist;
+        }
+        root = normalized;
 
         for (NSString* name in root) {
             id section = root[name];

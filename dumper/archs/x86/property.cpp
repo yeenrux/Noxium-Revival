@@ -90,6 +90,45 @@ static bool resolve(uptr fn, int64_t& out, const x86::Context* context = nullptr
         return true;
     }
 
+    if (context && depth < 4 && n >= 26 && buf[0] == 0x55 && buf[1] == 0x48 && buf[2] == 0x89 && buf[3] == 0xe5 && buf[16] == 0x48 && buf[17] == 0x83 && buf[18] == 0xc7 && buf[20] == 0x5d && buf[21] == 0xe9) {
+        if (buf[4] == 0x48 && buf[5] == 0x8d && buf[6] == 0x05 && buf[11] == 0x80 && buf[12] == 0x38 && buf[13] == 1 && buf[14] == 0x75 && buf[15] == 10 && n >= 39 && buf[26] == 0x48 && buf[27] == 0x81 && buf[28] == 0xc7 && buf[33] == 0x5d && buf[34] == 0xe9) {
+            int32_t flagOff = 0, adjust = 0, branchOff = 0;
+            std::memcpy(&flagOff, buf + 7, 4);
+            std::memcpy(&adjust, buf + 29, 4);
+            std::memcpy(&branchOff, buf + 35, 4);
+            uint8_t flag = 0;
+            if (!memory::read(fn + 11 + flagOff, &flag, 1))
+                return false;
+            if (flag == 1) {
+                uint8_t target[27]{};
+                int32_t disp = 0;
+                std::memcpy(&disp, buf + 22, 4);
+                if (memory::read(fn + 26 + disp, target, sizeof(target)) && target[0] == 0x55 && target[8] == 0x18 && target[9] == 0x48 && target[10] == 0x89 && target[11] == 0xfe && target[19] == 0xe8) {
+                    out = static_cast<int8_t>(buf[19]);
+                    return true;
+                }
+            } else {
+                uint8_t target[16]{};
+                if (memory::read(fn + 39 + branchOff, target, sizeof(target)) && target[0] == 0x55 && target[8] == 0x18 && target[9] == 0x48 && target[10] == 0x8d && target[11] == 0xb7) {
+                    int32_t field = 0;
+                    std::memcpy(&field, target + 12, 4);
+                    out = adjust + field;
+                    return true;
+                }
+            }
+        }
+        int32_t disp = 0;
+        std::memcpy(&disp, buf + 22, sizeof(disp));
+        auto adj = static_cast<int8_t>(buf[19]);
+        auto nextCtx = *context;
+        nextCtx.thisOffset += adj;
+        int64_t sub = 0;
+        if (resolve(fn + 26 + disp, sub, &nextCtx, depth + 1)) {
+            out = adj + sub;
+            return true;
+        }
+    }
+
     if (depth < 4) {
         uptr next = 0;
         int64_t adj = 0;

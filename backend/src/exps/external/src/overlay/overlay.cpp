@@ -3,12 +3,29 @@
 extern "C" int start(void* rbx);
 
 extern "C" void updateFrames(uintptr_t base) {
-    auto& frames = api::current()->frames;
+    auto* client = api::current();
+    if (!client)
+        return;
+    auto& frames = client->frames;
     bool menu = false;
-    if (localplayer::menuIsOpened(menu) && !menu && features::on(features::Name::Esp))
+    bool open = localplayer::menuIsOpened(menu) && !menu;
+    if (open && features::on(features::Name::Esp) && !config::current().chams.enabled)
         frames.frames = esp::frames(base);
     else
         frames.frames.clear();
+
+    if (config::current().radar.enabled) {
+        static int tick = 0;
+        bool refresh = !radar::orbit() || radar::isDragging() || ((++tick) & 1);
+        if (refresh) {
+            auto snap = radar::update(base);
+            std::lock_guard hold(client->radarLock);
+            client->radar = std::move(snap);
+        }
+    } else {
+        std::lock_guard hold(client->radarLock);
+        client->radar = {};
+    }
 
     if (!frames.frames.empty()) {
         frames.width = frames.frames[0].width;
@@ -17,18 +34,20 @@ extern "C" void updateFrames(uintptr_t base) {
     }
 
     visual::State state{};
-    if (config::current().fovcircle.enabled)
+    if (config::current().fovcircle.enabled || config::current().radar.enabled)
         visual::state(base, state);
     frames.width = state.width;
     frames.height = state.height;
 }
 
 extern "C" float frameWidth(void) {
-    return api::current()->frames.width;
+    auto* client = api::current();
+    return client ? client->frames.width : 0.f;
 }
 
 extern "C" float frameHeight(void) {
-    return api::current()->frames.height;
+    auto* client = api::current();
+    return client ? client->frames.height : 0.f;
 }
 
 extern "C" bool useRbx(void* rbx) {
@@ -41,8 +60,7 @@ extern "C" uintptr_t rbxBase() { return memory::base(); }
 
 extern "C" bool showOverlay() {
     bool menu = false;
-    return (localplayer::menuIsOpened(menu) && !menu && features::on(features::Name::Esp)) ||
-        config::current().fovcircle.enabled;
+    return (localplayer::menuIsOpened(menu) && !menu && features::on(features::Name::Esp) && !config::current().chams.enabled) || config::current().fovcircle.enabled || config::current().radar.enabled;
 }
 
 namespace overlay {

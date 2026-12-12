@@ -5,6 +5,7 @@
 #include <cmath>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <libproc.h>
 #include <unordered_map>
 #include <unistd.h>
@@ -191,29 +192,36 @@ static void drawHealthBar(const NSRect& box, CGFloat health, CGFloat gap, CGFloa
     [outline stroke];
 }
 
-static void drawPlayer(const esp::Frame& frame, NSRect bounds, CGFloat health) {
-    if (frame.width <= 0 || frame.height <= 0 || bounds.size.width <= 0 || bounds.size.height <= 0)
-        return;
-
-    CGFloat sx = bounds.size.width / frame.width;
-    CGFloat sy = bounds.size.height / frame.height;
-    NSRect box = NSMakeRect(frame.box.x * sx, frame.box.y * sy, frame.box.width * sx, frame.box.height * sy);
+static void drawPlayer(const esp::Frame& frame, CGFloat health, NSRect box) {
     if (box.size.width < 4 || box.size.height < 10)
         return;
 
     const auto& cfg = config::current().esp;
-    bool nameOn = cfg.playerName;
-    bool hpOn = cfg.healthLabel;
-    bool barOn = cfg.healthBar;
+    bool espOn = cfg.enabled && !config::current().chams.enabled;
+    bool nameOn = espOn && cfg.playerName;
+    bool hpOn = espOn && cfg.healthLabel;
+    bool barOn = espOn && cfg.healthBar;
     CGFloat line = fmaxf(2.0f, NSHeight(box) * 0.008f);
     CGFloat gap = fminf(fmaxf(NSHeight(box) * 0.030f, 3.0f), 8.0f);
     NSColor* team = frameColor(frame);
     NSColor* stroke = strokeColor(team);
 
-    NSBezierPath* outline = [NSBezierPath bezierPathWithRect:box];
-    [stroke setStroke];
-    outline.lineWidth = line;
-    [outline stroke];
+    if (espOn && cfg.style != "3D_Box") {
+        NSBezierPath* outline = [NSBezierPath bezierPath];
+        if (cfg.style == "2D_Camera") {
+            CGFloat x = NSMinX(box), y = NSMinY(box), r = NSMaxX(box), b = NSMaxY(box);
+            CGFloat w = NSWidth(box) * 0.25f, h = NSHeight(box) * 0.20f;
+            [outline moveToPoint:NSMakePoint(x, y + h)]; [outline lineToPoint:NSMakePoint(x, y)]; [outline lineToPoint:NSMakePoint(x + w, y)];
+            [outline moveToPoint:NSMakePoint(r - w, y)]; [outline lineToPoint:NSMakePoint(r, y)]; [outline lineToPoint:NSMakePoint(r, y + h)];
+            [outline moveToPoint:NSMakePoint(x, b - h)]; [outline lineToPoint:NSMakePoint(x, b)]; [outline lineToPoint:NSMakePoint(x + w, b)];
+            [outline moveToPoint:NSMakePoint(r - w, b)]; [outline lineToPoint:NSMakePoint(r, b)]; [outline lineToPoint:NSMakePoint(r, b - h)];
+        } else {
+            [outline appendBezierPathWithRect:box];
+        }
+        [stroke setStroke];
+        outline.lineWidth = line;
+        [outline stroke];
+    }
 
     if (nameOn || hpOn)
         drawNameplate(frame, box, gap, line, team, stroke, nameOn, hpOn);
@@ -226,20 +234,59 @@ extern "C" void drawFrames(NSRect bounds) {
     static auto last = std::chrono::steady_clock::now();
     auto now = std::chrono::steady_clock::now();
     CGFloat dt = fminf(std::chrono::duration<CGFloat>(now - last).count(), 0.1f);
-    CGFloat mix = 1.0f - expf(-18.0f * dt);
+    CGFloat healthMix = 1.0f - expf(-18.0f * dt);
     last = now;
 
-    const auto& frames = api::current()->frames.frames;
+    auto* client = api::current();
+    if (!client)
+        return;
+    const auto& frames = client->frames.frames;
+
     for (const auto& frame : frames) {
+        if (frame.width <= 0 || frame.height <= 0 || bounds.size.width <= 0 || bounds.size.height <= 0)
+            continue;
+
+        CGFloat sx = bounds.size.width / frame.width;
+        CGFloat sy = bounds.size.height / frame.height;
+        NSRect box = NSMakeRect(frame.box.x * sx, frame.box.y * sy, frame.box.width * sx, frame.box.height * sy);
+
+        const auto& cfg = config::current().esp;
+        bool espOn = cfg.enabled && !config::current().chams.enabled;
+        NSColor* stroke = strokeColor(frameColor(frame));
+        [stroke setStroke];
+        NSBezierPath* lines = [NSBezierPath bezierPath];
+        lines.lineWidth = fmaxf(1.5f, NSHeight(box) * 0.006f);
+        if (espOn && cfg.style == "3D_Box" && frame.box3d) {
+            for (int i = 0; i < 8; i++) for (int bit = 1; bit <= 4; bit *= 2) {
+                if (i & bit) continue;
+                auto a = frame.corners[i], b = frame.corners[i | bit];
+                if (!std::isfinite(a.x) || !std::isfinite(a.y) || !std::isfinite(b.x) || !std::isfinite(b.y)) continue;
+                [lines moveToPoint:NSMakePoint(a.x * sx, a.y * sy)];
+                [lines lineToPoint:NSMakePoint(b.x * sx, b.y * sy)];
+            }
+        }
+        if (espOn && config::current().boolean("esp", "skeleton")) for (const auto& bone : frame.bones) {
+            [lines moveToPoint:NSMakePoint(bone.first.x * sx, bone.first.y * sy)];
+            [lines lineToPoint:NSMakePoint(bone.second.x * sx, bone.second.y * sy)];
+        }
+        if (espOn && config::current().boolean("esp", "tracers") && frame.hasTracer) {
+            [lines moveToPoint:NSMakePoint(frame.tracer[0].x * sx, frame.tracer[0].y * sy)];
+            [lines lineToPoint:NSMakePoint(frame.tracer[1].x * sx, frame.tracer[1].y * sy)];
+        }
+        [lines stroke];
+
+        if (!frame.visible)
+            continue;
+
         CGFloat health = 0.0f;
         if (std::isfinite(frame.health) && std::isfinite(frame.maxHealth) && frame.maxHealth > 0.0f)
             health = fminf(fmaxf(frame.health / frame.maxHealth, 0.0f), 1.0f);
 
         auto [it, added] = healths.try_emplace(frame.name, health);
         if (!added)
-            it->second += (health - it->second) * mix;
+            it->second += (health - it->second) * healthMix;
 
-        drawPlayer(frame, bounds, it->second);
+        drawPlayer(frame, it->second, box);
     }
 
     if (frames.empty())

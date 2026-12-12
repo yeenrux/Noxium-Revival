@@ -97,6 +97,7 @@ enum class Type : int32_t {
 Type type(uptr humanoid);
 bool bodyPart(const std::string& name, Type type);
 const char* part(const std::string& name, Type type);
+const char* const* chain(int index);
 
 }
 
@@ -169,6 +170,7 @@ struct Data {
     visual::Vec3 pos;
     visual::Vec3 size;
     float rotation[9];
+    float color[3] = {0.75f, 0.78f, 0.82f};
 };
 
 bool isaBasePart(const std::string& name);

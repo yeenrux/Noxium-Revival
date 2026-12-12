@@ -175,7 +175,8 @@ bool inspect(pid_t pid, task_t& target, uptr& image, cpu_type_t& arch) {
     image = 0;
     arch = 0;
 
-    if (task_for_pid(mach_task_self(), pid, &target) != KERN_SUCCESS)
+    auto kr = task_for_pid(mach_task_self(), pid, &target);
+    if (kr != KERN_SUCCESS)
         return false;
 
     image = scanImage(target, arch);

@@ -10,6 +10,13 @@ float frameWidth(void);
 float frameHeight(void);
 void drawFrames(NSRect bounds);
 void drawFov(NSRect bounds, NSPoint mouse);
+void drawRadar(NSRect bounds);
+bool radarContainsPoint(NSRect bounds, NSPoint point);
+void radarPinch(CGFloat magnification);
+void radarScrollZoom(CGFloat deltaY);
+void radarMouseDown(NSRect bounds, NSPoint point);
+void radarMouseDragged(CGFloat dx, CGFloat dy);
+void radarMouseUp(void);
 bool showOverlay(void);
 bool useRbx(void* rbx);
 pid_t rbxPid(void);
@@ -82,6 +89,7 @@ static void drawFeatures(View* view) {
     drawFrames(view.bounds);
     NSPoint mouse = [view.window convertPointFromScreen:[NSEvent mouseLocation]];
     drawFov(view.bounds, [view convertPoint:mouse fromView:nil]);
+    drawRadar(view.bounds);
 }
 
 @implementation View
@@ -115,13 +123,52 @@ int start(void* rbx) {
         panel.hasShadow = NO;
         panel.ignoresMouseEvents = YES;
         panel.hidesOnDeactivate = NO;
-        panel.level = NSFloatingWindowLevel;
+        panel.level = NSFloatingWindowLevel - 1;
         panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
 
         View* view = [[View alloc] initWithFrame:panel.contentView.bounds];
         view.rbx = rbx;
         view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
         panel.contentView = view;
+
+        __block NSPoint lastDrag = NSZeroPoint;
+        NSPoint (^radarPoint)(void) = ^{
+            NSPoint screen = [NSEvent mouseLocation];
+            return [view convertPoint:[panel convertPointFromScreen:screen] fromView:nil];
+        };
+
+        [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown handler:^(NSEvent* event) {
+            if (!panel.isVisible || !showOverlay())
+                return;
+            NSPoint local = radarPoint();
+            lastDrag = local;
+            radarMouseDown(view.bounds, local);
+        }];
+        [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDragged handler:^(NSEvent* event) {
+            if (!panel.isVisible || !showOverlay())
+                return;
+            NSPoint local = radarPoint();
+            radarMouseDragged(local.x - lastDrag.x, local.y - lastDrag.y);
+            lastDrag = local;
+        }];
+        [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseUp handler:^(NSEvent* event) {
+            radarMouseUp();
+        }];
+        [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskMagnify handler:^(NSEvent* event) {
+            if (!panel.isVisible || !showOverlay())
+                return;
+            if (!radarContainsPoint(view.bounds, radarPoint()))
+                return;
+            radarPinch(event.magnification);
+        }];
+        [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskScrollWheel handler:^(NSEvent* event) {
+            if (!panel.isVisible || !showOverlay())
+                return;
+            if (!radarContainsPoint(view.bounds, radarPoint()))
+                return;
+            CGFloat dy = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.deltaY * 4.0;
+            radarScrollZoom(dy);
+        }];
 
         NSTimer* timer = [NSTimer timerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer* timer) {
             pid_t pid = rbxPid();
@@ -141,10 +188,10 @@ int start(void* rbx) {
             NSRect content = bounds;
             if (frameWidth() > 0)
                 content.size.height = frameHeight() * bounds.size.width / frameWidth();
-            [panel setFrame:content display:NO];
-            if (panel.level != NSFloatingWindowLevel)
-                panel.level = NSFloatingWindowLevel;
-            if (!aboveRbx(panel, rbxId))
+            if (!NSEqualRects(panel.frame, content))
+                [panel setFrame:content display:NO];
+            panel.level = NSFloatingWindowLevel - 1;
+            if (rbxId != kCGNullWindowID && !aboveRbx(panel, rbxId))
                 [panel orderFrontRegardless];
             [view setNeedsDisplay:YES];
         }];

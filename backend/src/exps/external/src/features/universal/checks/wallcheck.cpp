@@ -11,14 +11,28 @@
 namespace wallcheck {
 
 using Scene = std::shared_ptr<const std::vector<basepart::Data>>;
-static void save(Scene scene, uint64_t epoch) {
+static void save(Scene walls, Scene radar, uint64_t epoch, bool keepWalls, bool keepRadar) {
     auto* client = api::current();
     std::lock_guard hold(client->wall);
-    if (client->epoch == epoch)
-        client->walls = std::move(scene);
+    if (client->epoch != epoch)
+        return;
+    client->walls = keepWalls ? std::move(walls) : Scene{};
+    client->radarParts = keepRadar ? std::move(radar) : Scene{};
 }
 
-static bool readPart(uintptr_t inst, basepart::Data& part) {
+static bool finite(const basepart::Data& part) {
+    for (float value : {part.pos.x, part.pos.y, part.pos.z, part.size.x, part.size.y, part.size.z}) {
+        if (!std::isfinite(value))
+            return false;
+    }
+    for (float value : part.rotation) {
+        if (!std::isfinite(value))
+            return false;
+    }
+    return true;
+}
+
+static bool readWall(uintptr_t inst, basepart::Data& part) {
     auto primitive = memory::read<uintptr_t>(inst + Offsets::BasePart::Primitive);
     if (!memory::valid(primitive))
         return false;
@@ -31,26 +45,50 @@ static bool readPart(uintptr_t inst, basepart::Data& part) {
     if (!memory::read(inst + Offsets::BasePart::ReadableTransparency, &transparency, sizeof(transparency)) ||
         !std::isfinite(transparency) || transparency >= 1)
         return false;
-    if (!basepart::read(inst, part, 10000))
+    if (!basepart::read(inst, part, 10000) || !finite(part))
+        return false;
+    return true;
+}
+
+static bool readRadar(uintptr_t inst, basepart::Data& part) {
+    auto primitive = memory::read<uintptr_t>(inst + Offsets::BasePart::Primitive);
+    if (!memory::valid(primitive))
         return false;
 
-    for (float value : {part.pos.x, part.pos.y, part.pos.z}) {
-        if (!std::isfinite(value))
-            return false;
-    }
-    for (float value : part.rotation) {
-        if (!std::isfinite(value))
-            return false;
+    float transparency = 0;
+    if (!memory::read(inst + Offsets::BasePart::ReadableTransparency, &transparency, sizeof(transparency)) || !std::isfinite(transparency) || transparency >= 1.0f)
+        return false;
+    if (!basepart::read(inst, part, 1000000) || !finite(part))
+        return false;
+    float longest = std::max({part.size.x, part.size.y, part.size.z});
+    if (longest < 0.12f)
+        return false;
+
+    uint8_t rgb[4] = {192, 198, 210, 0};
+    if (memory::read(inst + Offsets::BasePart::Color, rgb, 3)) {
+        part.color[0] = rgb[0] / 255.0f;
+        part.color[1] = rgb[1] / 255.0f;
+        part.color[2] = rgb[2] / 255.0f;
     }
     return true;
 }
 
-static std::shared_ptr<const std::vector<basepart::Data>> parts() {
+struct ScenePair {
+    Scene walls;
+    Scene radar;
+};
+
+static ScenePair parts(bool wallsOn, bool radarOn) {
+    ScenePair out;
+    if (!wallsOn && !radarOn)
+        return out;
+
     auto workspace = services::WorkspaceService();
     if (!memory::valid(workspace))
-        return {};
+        return out;
 
-    auto out = std::make_shared<std::vector<basepart::Data>>();
+    auto walls = wallsOn ? std::make_shared<std::vector<basepart::Data>>() : nullptr;
+    auto radar = radarOn ? std::make_shared<std::vector<basepart::Data>>() : nullptr;
     std::vector<uintptr_t> pending{workspace};
     std::unordered_set<uintptr_t> characters;
     std::unordered_set<uintptr_t> seen;
@@ -68,14 +106,24 @@ static std::shared_ptr<const std::vector<basepart::Data>> parts() {
             continue;
 
         if (basepart::isaBasePart(instance::className(inst))) {
-            basepart::Data part{};
-            if (readPart(inst, part))
-                out->push_back(part);
+            if (walls) {
+                basepart::Data part{};
+                if (readWall(inst, part))
+                    walls->push_back(part);
+            }
+            if (radar) {
+                basepart::Data part{};
+                if (readRadar(inst, part))
+                    radar->push_back(part);
+            }
         }
 
         auto children = instance::children(inst);
         pending.insert(pending.end(), children.begin(), children.end());
     }
+
+    out.walls = walls;
+    out.radar = radar;
     return out;
 }
 
@@ -137,16 +185,23 @@ int run(bool) {
     while (true) {
         bool ready = api::ready();
         const auto& aim = config::current().aimbot;
+        const auto& radar = config::current().radar;
         bool checking = features::on(features::Name::Aimbot) && (aim.wallcheck || aimbot::silent());
-        if (!ready || (!features::on(features::Name::Triggerbot) && !checking)) {
-            save({}, api::current()->epoch);
+        bool wallsOn = features::on(features::Name::Triggerbot) || checking;
+        bool radarOn = radar.enabled && radar.buildings;
+        if (!ready || (!wallsOn && !radarOn)) {
+            auto* client = api::current();
+            std::lock_guard hold(client->wall);
+            client->walls = {};
+            client->radarParts = {};
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
             continue;
         }
 
         auto epoch = api::current()->epoch.load();
-        save(parts(), epoch);
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        auto scene = parts(wallsOn, radarOn);
+        save(std::move(scene.walls), std::move(scene.radar), epoch, wallsOn, radarOn);
+        std::this_thread::sleep_for(std::chrono::milliseconds(radarOn ? 200 : 500));
     }
 }
 

@@ -615,6 +615,30 @@ dump::Remote remote() {
         }
     });
 
+    if (hits["types::EnumRegistry"].size() > 1) {
+        std::set<uptr> found;
+        for (const auto& seg : memory::segments) {
+            if (seg.name != "__TEXT")
+                continue;
+            for (size_t off = 0; off < seg.size; off += 0x10000) {
+                std::vector<uint32_t> ops(std::min<size_t>(0x10000 + 16, seg.size - off) / 4);
+                if (!memory::read(seg.start + off, ops.data(), ops.size() * 4))
+                    continue;
+                for (size_t i = 0; i + 3 < ops.size() && i < 0x4000; ++i) {
+                    auto adrp = ops[i], ldr = ops[i + 1];
+                    if ((adrp & 0x9f00001f) != 0x90000008 || (ldr & 0xffc003ff) != 0xf9400100 || ops[i + 2] != 0xa8c17bfd || ops[i + 3] != 0xd65f03c0)
+                        continue;
+                    int64_t pages = ((adrp >> 29) & 3) | (((adrp >> 5) & 0x7ffff) << 2);
+                    if (pages & (1 << 20)) pages -= 1 << 21;
+                    uptr at = ((seg.start + off + i * 4) & ~uptr(0xfff)) + pages * 0x1000 + ((ldr >> 10) & 0xfff) * 8;
+                    if (hits["types::EnumRegistry"].count(at))
+                        found.insert(at);
+                }
+            }
+        }
+        hits["types::EnumRegistry"] = std::move(found);
+    }
+
     auto enums = unique(hits, "types::EnumRegistry");
 
     auto free = dealloc(base, img);

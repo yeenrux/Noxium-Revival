@@ -192,6 +192,16 @@ static uptr localTransparency(uptr transparent, uptr pos, uptr trans) {
     return found;
 }
 
+static uptr color(uptr part) {
+    std::vector<uptr> found;
+    for (auto off : arch::fields("Color", "BasePart", part)) {
+        uint8_t value = 0;
+        if (memory::read(part + off, &value, sizeof(value)) && value == 121)
+            found.push_back(off);
+    }
+    return dump::one(found);
+}
+
 void scan() {
     auto workspace = services::WorkspaceService();
     auto pos = instance::findFirstChild(workspace, "Position");
@@ -215,8 +225,10 @@ void scan() {
     auto rotate = rotation(rotationPrim, result.pos);
     auto linearVelocity = velocity(velocityPrim, result.pos);
     auto trans = transparency(transparent, pos);
+    auto rgb = color(pos);
 
     dump::add("BasePart::Primitive", result.field);
+    dump::add("BasePart::Color", rgb);
     dump::add("BasePart::ReadableTransparency", trans);
     dump::add("BasePart::LocalTransparencyModifier", localTransparency(transparent, pos, trans));
     dump::add("Primitive::Position", result.pos);

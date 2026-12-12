@@ -25,7 +25,7 @@ float rank(float screenDistance, float playerDistance, const visual::State& stat
     return (screen + player) * 0.5f;
 }
 
-static bool pickPart(uptr character, uptr humanoid, const std::string& name, bool locked, const visual::State& state, const visual::Vec2& center, const visual::Vec3& origin, const visual::Vec3& player, bool wall, float limit, float& best, visual::Vec3& point) {
+static bool pickPart(uptr character, uptr humanoid, const std::string& name, bool locked, const visual::State& state, const visual::Vec2& center, const visual::Vec3& origin, const visual::Vec3& player, bool wall, float limit, float& best, visual::Vec3& point, bool& blocked) {
     auto type = name == "Head" ? rig::Type::Unknown : rig::type(humanoid);
     auto wanted = rig::part(name, type);
     if (!*wanted)
@@ -46,8 +46,10 @@ static bool pickPart(uptr character, uptr humanoid, const std::string& name, boo
         return false;
 
     if (locked) {
-        if (wall && !wallcheck::visible(origin, pos))
+        if (wall && !wallcheck::visible(origin, pos)) {
+            blocked = true;
             return false;
+        }
         point = pos;
         return true;
     }
@@ -67,7 +69,7 @@ static bool pickPart(uptr character, uptr humanoid, const std::string& name, boo
     return true;
 }
 
-bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, visual::Vec3& point, bool forceWall) {
+bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, visual::Vec3& point) {
     static thread_local std::string part;
     if (!target) {
         part = config::current().aimbot.part;
@@ -81,7 +83,7 @@ bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, 
     if (!memory::valid(localplayer.player) || !memory::valid(localplayer.cam))
         return false;
 
-    bool wall = forceWall || config::current().aimbot.wallcheck;
+    bool wall = config::current().aimbot.wallcheck;
     bool byPlayer = config::current().aimbot.closestTo == "Player";
     bool hybrid = config::current().aimbot.closestTo == "Hybrid";
     visual::Vec3 origin{};
@@ -101,10 +103,11 @@ bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, 
     bool locked = target && config::current().aimbot.lockOn && input::button(config::current().aimbot.trigger);
 
     const auto& fov = config::current().fovcircle;
-    float limit = fov.enabled ? fov.radius * fov.radius : std::numeric_limits<float>::infinity();
+    float limit = fov.enabled && !silent() ? fov.radius * fov.radius : std::numeric_limits<float>::infinity();
     float best = std::numeric_limits<float>::infinity();
     uptr picked = 0;
     uptr character = 0;
+    bool blocked = false;
 
     for (auto player : gov::players()) {
         if (player == localplayer.player)
@@ -122,8 +125,7 @@ bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, 
         if (config::current().aimbot.alivecheck && !checks::alive(humanoid))
             continue;
 
-        if (!pickPart(model, humanoid, part, locked, state, cursor, origin, position,
-                wall, limit, best, point))
+        if (!pickPart(model, humanoid, part, locked, state, cursor, origin, position, wall, limit, best, point, blocked))
             continue;
 
         picked = player;
@@ -139,8 +141,7 @@ bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, 
             if (config::current().aimbot.alivecheck && !checks::alive(model.humanoid))
                 continue;
 
-            if (!pickPart(model.inst, model.humanoid, part, locked, state, cursor, origin,
-                    position, wall, limit, best, point))
+            if (!pickPart(model.inst, model.humanoid, part, locked, state, cursor, origin, position, wall, limit, best, point, blocked))
                 continue;
 
             picked = model.inst;
@@ -148,6 +149,11 @@ bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, 
             if (locked)
                 break;
         }
+    }
+
+    if (locked && !picked && blocked && silent()) {
+        target = 0;
+        return pick(target, state, center, point);
     }
 
     if (locked && (!picked || (picked != character && gov::character(picked) != character)))

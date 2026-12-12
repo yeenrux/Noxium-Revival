@@ -27,7 +27,9 @@ void start() {
         noclip::run,
         triggerbot::run,
         wallcheck::run,
-        velocityspeed::run
+        velocityspeed::run,
+        chams::run,
+        desync::run
     }) {
         std::thread([client, run] {
             api::bind(client);

@@ -146,7 +146,13 @@ void scan() {
         if (count == wanted)
             primitives.push_back(off);
     }
-    auto primitiveOffset = dump::one(primitives);
+    if (primitives.empty())
+        dump::couldntFind();
+    auto primitiveOffset = primitives.front();
+    auto primList = memory::read<uptr>(world + primitiveOffset);
+    for (auto off : primitives)
+        if (memory::read<uptr>(world + off) != primList)
+            dump::couldntFind();
 
     dump::add("Workspace::CurrentCamera", cameraOffset);
     dump::add("Workspace::DistributedGameTime", timeOffset);

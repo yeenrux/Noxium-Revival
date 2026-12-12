@@ -142,11 +142,14 @@ struct Client {
     bool click = false;
     tasks::State calls;
     esp::Frames frames;
+    radar::Snapshot radar;
+    std::mutex radarLock;
     std::unordered_map<uintptr_t, esp::stabilizer::Pose> poses;
     std::unordered_map<int64_t, std::string> headshots;
     std::mutex wall;
     std::mutex playersLock;
     std::shared_ptr<const std::vector<basepart::Data>> walls;
+    std::shared_ptr<const std::vector<basepart::Data>> radarParts;
     std::atomic<uintptr_t> game{0};
     std::atomic<uint64_t> epoch{0};
     std::atomic_bool input = false;

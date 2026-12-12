@@ -23,6 +23,7 @@ struct Values {
     struct {
         bool enabled{};
         std::vector<int> toggle;
+        std::string style{};
         bool stabilizer{};
         bool smoothing{};
         bool friendcheck{};
@@ -58,6 +59,18 @@ struct Values {
         float thickness{};
         std::string color{};
     } fovcircle;
+
+    struct {
+        bool enabled{};
+        bool buildings{};
+        bool players{};
+        bool playerGlow{};
+        bool allowLocalplayerTeam{};
+        bool setRoofOpacity{};
+        bool humanoids{};
+        float size{};
+        float roofOpacity{};
+    } radar;
 
     struct {
         bool enabled{};
@@ -120,6 +133,12 @@ struct Values {
         bool enabled{};
         std::vector<int> toggle;
         std::vector<int> trigger;
+    } desync;
+
+    struct {
+        bool enabled{};
+        std::vector<int> toggle;
+        std::vector<int> trigger;
     } clicktp;
 
     struct {
@@ -162,6 +181,16 @@ struct Values {
         bool enabled{};
         std::vector<int> toggle;
     } noclip;
+
+    struct {
+        bool enabled{};
+        std::string style{};
+        int colorIndex{};
+        bool friendcheck{};
+        bool humanoids{};
+        bool allowLocalplayer{};
+        bool allowLocalplayerTeam{};
+    } chams;
 };
 
 }

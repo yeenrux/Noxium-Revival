@@ -31,7 +31,7 @@ int run(bool) {
                 silentReset();
 
             // if the trigger keybind is being held down, then we will keep aiming at the target's selected bodypart until the trigger is released
-            if (input::focused() && held) {
+            if ((silent || input::focused()) && held) {
                 bool mouse = config::current().aimbot.mode == "Mouse";
                 bool aimed;
                 if (silent)

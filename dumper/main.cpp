@@ -26,7 +26,6 @@ int main(int argc, char** argv) {
 
         for (int i = 1; i < argc; ++i) {
             auto arg = std::string(argv[i]);
-
             if (arg == "--pid" && i + 1 < argc) {
                 pid = number(argv[++i]);
                 continue;
@@ -53,12 +52,12 @@ int main(int argc, char** argv) {
             dump::couldntFind();
 
         if (output.empty()) {
-            auto folder = std::filesystem::is_directory(OFFSETS) ? OFFSETS : BUILD;
-            output = std::string(folder) + (arch::isX86() ? "/offsets-x86.hpp" : "/offsets-arm.hpp");
+            output = std::string(BUILD) + (arch::isX86() ? "/offsets-x86.hpp" : "/offsets-arm.hpp");
         }
         arch::log();
         gov::scan();
         instance::scan();
+        fastflags::scan();
         instance::findFirstChild(services::WorkspaceService(), "GetAJob");
         lighting::scan();
         taskscheduler::scan();
@@ -80,6 +79,7 @@ int main(int argc, char** argv) {
         userinputservice::scan();
         humanoid::scan(hum);
         basepart::scan();
+        renderer::scan();
         remote::scan();
         dump::save(output);
         dump::print();

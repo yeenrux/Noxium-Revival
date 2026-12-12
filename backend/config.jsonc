@@ -33,7 +33,10 @@
     },
 
     "esp": {
-        "enabled": false,
+        "enabled": true,
+        "style": "2D_Box", // "2D_Box", "3D_Box", "2D_Camera", "Engine_Chams"
+        "skeleton": false,
+        "tracers": false,
         "toggle": "F1",
         "stabilizer": true,
         "smoothing": true,
@@ -70,6 +73,20 @@
         "fill": true,
         "fill_transparency": 85,
         "color": "#ffffff"
+    },
+
+    "radar": {
+        "enabled": false,
+        "buildings": true,
+        "players": true,
+        "player_glow": true,
+        "allow_localplayer_team": false,
+        "set_roof_opacity": true,
+        "roof_opacity": 20,
+        "humanoids": false,
+        "size": 180,
+        "shape": "Square", // "Square", "Circle"
+        "target_display": "3D_Parts" // "2D_Dot", "3D_Parts"
     },
 
     "triggerbot": {
@@ -193,6 +210,20 @@
     "noclip": {
         "enabled": false,
         "toggle": "F7"
+    },
+
+    "desync": {
+        "enabled": false,
+        "trigger": "E"
+    },
+
+    "chams": {
+        "style": "Wireframe", // "Wireframe", "Ghost"
+        "color": "Green", // "Red", "Green", "Yellow", "Blue", "Pink", "Cyan", "Normal"
+        "friendcheck": false,
+        "humanoids": false,
+        "allow_localplayer": true,
+        "allow_localplayer_team": true
     }
 }
 

@@ -61,13 +61,19 @@ bool silentMode(uptr base, uptr& target) {
         return false;
     }
 
+    if (saved.hook.block) {
+        uptr current = 0;
+        if (!memory::read(saved.hook.task, saved.hook.slot, &current, sizeof(current)) || current != saved.hook.block) {
+            silentReset();
+            return false;
+        }
+    }
+
     visual::State state{};
     visual::Vec3 point{};
 
     bool grab = games::flingthingsandpeople::silent();
-    if (!visual::state(base, state) ||
-        (grab ? !games::flingthingsandpeople::features::aimbot::pick(target, point) :
-        !pick(target, state, {state.width * 0.5f, state.height * 0.5f}, point, true))) {
+    if (!visual::state(base, state) || (grab ? !games::flingthingsandpeople::features::aimbot::pick(target, point) : !pick(target, state, {state.width * 0.5f, state.height * 0.5f}, point))) {
         silentPause();
         return false;
     }
@@ -96,13 +102,13 @@ bool silentMode(uptr base, uptr& target) {
         !memory::hooks::write(saved.hook, data + offsetof(Ray, point), &point, sizeof(point)) ||
         !memory::hooks::write(saved.hook, data + offsetof(Ray, origin), &origin, sizeof(origin)) ||
         !memory::hooks::write(saved.hook, data + offsetof(Ray, on), &on, sizeof(on))) {
-        silentPause();
+        silentReset();
         return false;
     }
 
     saved.seq += 2;
     if (!memory::hooks::write(saved.hook, data + offsetof(Ray, seq), &saved.seq, sizeof(saved.seq))) {
-        silentPause();
+        silentReset();
         return false;
     }
 

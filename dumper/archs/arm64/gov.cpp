@@ -59,7 +59,7 @@ void scan() {
         }
     }
 
-    if (engines.size() != 1)
+    if (engines.empty())
         dump::couldntFind();
 
     dump::engine = engines.front().object;

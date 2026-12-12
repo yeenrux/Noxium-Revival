@@ -43,8 +43,9 @@ static const std::array<std::pair<const char*, const char*>, 3> classes = {{
 
 static uptr unique(const Hits& hits, const std::string& field) {
     auto i = hits.find(field);
-    if (i == hits.end() || i->second.size() != 1)
+    if (i == hits.end() || i->second.size() != 1) {
         dump::couldntFind();
+    }
     return *i->second.begin();
 }
 
@@ -584,6 +585,22 @@ dump::Remote remote() {
         }
     });
 
+    if (hits["types::EnumRegistry"].size() > 1) {
+        std::set<uptr> found;
+        for (const auto& chunk : textChunks()) {
+            for (size_t i = 0; i + 8 <= chunk.bytes.size() && i < chunk.owned; ++i) {
+                const auto* p = chunk.bytes.data() + i;
+                if (p[0] != 0x48 || p[1] != 0x8b || p[2] != 0x05 || p[7] != 0x5d || i + 9 > chunk.bytes.size() || p[8] != 0xc3)
+                    continue;
+                int32_t disp = 0;
+                std::memcpy(&disp, p + 3, sizeof(disp));
+                auto at = chunk.start + i + 7 + disp;
+                if (hits["types::EnumRegistry"].count(at))
+                    found.insert(at);
+            }
+        }
+        hits["types::EnumRegistry"] = std::move(found);
+    }
     auto enums = unique(hits, "types::EnumRegistry");
     auto free = dealloc(base, img);
 

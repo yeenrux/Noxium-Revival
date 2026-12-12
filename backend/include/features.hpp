@@ -124,6 +124,11 @@ struct Rect {
 struct Frame {
     std::string name;
     Rect box;
+    std::vector<std::pair<visual::Vec2, visual::Vec2>> bones;
+    visual::Vec2 corners[8]{};
+    bool box3d = false;
+    visual::Vec2 tracer[2]{};
+    bool hasTracer = false;
     float health = 0;
     float maxHealth = 0;
     float width = 0;
@@ -153,6 +158,59 @@ struct Pose {
     bool ready = false;
 };
 }
+
+}
+
+namespace radar {
+
+struct Point {
+    float x = 0;
+    float y = 0;
+};
+
+struct Blip {
+    Point at;
+    float depth = 0;
+    float height = 0;
+    float color[3] = {1, 1, 1};
+    bool local = false;
+    bool onRadar = false;
+};
+
+struct Box {
+    Point corners[8]{};
+    float cornerDepth[8]{};
+    bool cornerOk[8]{};
+    float color[3] = {0.55f, 0.85f, 1.0f};
+    float team[3] = {1, 1, 1};
+    float depth = 0;
+    bool onRadar = false;
+    bool fill = false;
+    bool roof = false;
+    bool fade = false;
+};
+
+struct Snapshot {
+    float width = 0;
+    float height = 0;
+    float zoom = 1;
+    float yaw = 0;
+    float pitch = 0;
+    bool orbiting = false;
+    std::vector<Blip> blips;
+    std::vector<Box> boxes;
+    std::vector<Box> players;
+};
+
+Snapshot update(uintptr_t base);
+float zoom();
+void setZoom(float value);
+void pinch(float magnification);
+bool orbit();
+void setOrbit(bool on);
+void drag(float dx, float dy);
+bool isDragging();
+void setDragging(bool on);
 
 }
 
@@ -222,6 +280,34 @@ int run(bool background = false);
 
 }
 
+namespace desync {
+
+struct Patch {
+    uintptr_t addr = 0;
+    int32_t original = 0;
+    bool saved = false;
+};
+
+int run(bool background = false);
+
+}
+
+namespace chams {
+
+struct Layer {
+    uint8_t fill{};
+    uint32_t flags{};
+    uint32_t param{};
+    uint32_t flags2{};
+    uint32_t color{};
+};
+
+int run(bool background = false);
+void ghost(uintptr_t layer, uint32_t param);
+void wire(uintptr_t layer, uint32_t param);
+
+}
+
 namespace workspace {
 
 uintptr_t lighting();
@@ -280,7 +366,7 @@ namespace aimbot {
 
 using uptr = uintptr_t;
 
-bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, visual::Vec3& point, bool wall = false);
+bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, visual::Vec3& point);
 float distance(const visual::Vec3& a, const visual::Vec3& b);
 float rank(float screenDistance, float playerDistance, const visual::State& state);
 bool cameraMode(uptr base, uptr& target);

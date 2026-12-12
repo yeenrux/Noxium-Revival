@@ -55,6 +55,31 @@ std::vector<uintptr_t> strings(const std::string& wanted);
 
 }
 
+namespace fastflags {
+void scan();
+}
+
+namespace renderer {
+struct Layout {
+    uintptr_t technique;
+    uintptr_t begin;
+    uintptr_t end;
+    uintptr_t stride;
+    uintptr_t queue;
+    uintptr_t context;
+    uintptr_t indices;
+    uintptr_t slot;
+    uintptr_t minX;
+    uintptr_t minZ;
+    uintptr_t maxX;
+    uintptr_t maxZ;
+    uintptr_t raster;
+    uintptr_t blend;
+    uintptr_t owner;
+};
+void scan();
+}
+
 namespace arch {
 
 using uptr = uintptr_t;
@@ -470,6 +495,9 @@ void tasks();
 std::optional<uptr> loaded(uptr base);
 uptr requireBypass();
 uptr friendCache();
+renderer::Layout rendererLayout(uptr table, uptr binding);
+uptr rendererAlpha(uptr table, uptr queue, std::array<uptr, 2>& materials);
+uptr rendererMesh(uptr table);
 
 namespace gov {
 void scan();
