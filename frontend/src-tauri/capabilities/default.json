@@ -11,6 +11,9 @@
       "identifier": "opener:allow-open-path",
       "allow": [
         {
+          "path": "$HOME/Documents/Noxium"
+        },
+        {
           "path": "$HOME/Documents/Noxium/External/Configs"
         }
       ]

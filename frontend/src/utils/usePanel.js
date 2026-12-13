@@ -1,6 +1,6 @@
-// @limnixz
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { panelCollisionGap, panelEdgePadding, pushPanels, resolvePanelPosition } from "./panels";
+import { getPanelState, getSetting, setPanelState, subscribeLayout } from "./layoutStore";
 
 const gap = panelCollisionGap;
 const originalPanelWidth = 512;
@@ -13,11 +13,15 @@ const resizeOvershoot = 12;
 const clear = (x, y, width, height, rect) =>
   x + width + gap <= rect.x || rect.x + rect.width + gap <= x || y + height + gap <= rect.y || rect.y + rect.height + gap <= y;
 
-export function useFixedPanel(registry, key, ref) {
+export function useFixedPanel(registry, key, ref, { active = true, getRect } = {}) {
+  const getRectRef = useRef(getRect);
+  getRectRef.current = getRect;
+
   useLayoutEffect(() => {
-    if (!registry) return;
+    if (!registry || !active) return;
     registry.set(key, {
       rect: () => {
+        if (getRectRef.current) return getRectRef.current();
         const { x, y, width, height } = ref.current.getBoundingClientRect();
         return { x, y, width, height };
       },
@@ -25,11 +29,16 @@ export function useFixedPanel(registry, key, ref) {
       shiftX: () => 0,
       fixed: true,
     });
+    for (const entry of registry.values()) {
+      if (!entry.fixed) entry.reconcile?.();
+    }
     return () => registry.delete(key);
-  }, []);
+  }, [registry, key, active]);
 }
 
-export function usePanel(panelId, registry) {
+export function usePanel(panelId, registry, options = {}) {
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
   const panel = useRef(null);
   const size = useRef({ width: 0, height: 0 });
   const targetSize = useRef({ width: 0, height: 0 });
@@ -37,21 +46,43 @@ export function usePanel(panelId, registry) {
   const desiredSize = useRef({ width: 0, height: 0 });
   const position = useRef({ x: 0, y: 0 });
   const target = useRef({ x: 0, y: 0 });
+  const rotation = useRef(0);
   const drag = useRef(null);
   const resizing = useRef(null);
   const resizeReturn = useRef(null);
   const frame = useRef(null);
   const lastTime = useRef(null);
+  const pendingPersist = useRef(false);
 
+  const setDragCursor = (active) => {
+    if (active) document.documentElement.dataset.cursor = "grabbing";
+    else if (document.documentElement.dataset.cursor === "grabbing") delete document.documentElement.dataset.cursor;
+    document.dispatchEvent(new CustomEvent("noxium-cursor"));
+  };
   const snap = (value) => Math.round(value * window.devicePixelRatio) / window.devicePixelRatio;
-  const move = (point) => {
+  const move = (point, rot = rotation.current) => {
     position.current = point;
+    rotation.current = rot;
     panel.current.style.translate = `${snap(point.x)}px ${snap(point.y)}px`;
+    panel.current.style.rotate = Math.abs(rot) < 0.01 ? "" : `${rot.toFixed(3)}deg`;
+  };
+  const persist = () => {
+    setPanelState(panelId, {
+      x: position.current.x,
+      y: position.current.y,
+      width: size.current.width,
+      height: size.current.height,
+    });
   };
   const settle = (point) => {
     target.current = point;
-    move(point);
+    move(point, 0);
+    panel.current.style.transformOrigin = "";
     frame.current = lastTime.current = null;
+    if (pendingPersist.current) {
+      pendingPersist.current = false;
+      persist();
+    }
   };
 
   const self = useRef({
@@ -73,9 +104,12 @@ export function usePanel(panelId, registry) {
       return applied;
     },
   });
-  const others = () => [...registry.values()].filter((entry) => entry !== self.current).map((entry) => entry.rect());
+  const others = () => [...registry.values()]
+    .filter((entry) => entry !== self.current && (entry.fixed || getSetting("panelCollision", false)))
+    .map((entry) => entry.rect());
 
-  const pushOffFixed = () => {
+  const pushOffFixed = ({ smooth = false } = {}) => {
+    if (smooth && drag.current?.started) return;
     const { width, height } = size.current;
     const fixed = [...registry.values()].filter((entry) => entry.fixed).map((entry) => entry.rect());
     const hit = (x, y) => fixed.some((rect) => !clear(x, y, width, height, rect));
@@ -87,25 +121,44 @@ export function usePanel(panelId, registry) {
       x: Math.max(panelEdgePadding, Math.min(maxX, x)),
       y: Math.max(panelEdgePadding, Math.min(maxY, y)),
     });
-    const best = fixed
+    const candidates = fixed.flatMap((rect) => [
+      bound(rect.x - gap - width, current.y),
+      bound(rect.x + rect.width + gap, current.y),
+      bound(current.x, rect.y - gap - height),
+      bound(current.x, rect.y + rect.height + gap),
+    ]);
+    const valid = candidates
+      .filter((point) => !hit(point.x, point.y))
+      .sort((a, b) => Math.hypot(a.x - current.x, a.y - current.y) - Math.hypot(b.x - current.x, b.y - current.y));
+    const best = valid[0] ?? fixed
       .flatMap((rect) => [
-        bound(rect.x - gap - width, current.y),
-        bound(rect.x + rect.width + gap, current.y),
-        bound(current.x, rect.y - gap - height),
-        bound(current.x, rect.y + rect.height + gap),
+        bound(rect.x - gap - width, rect.y - gap - height),
+        bound(rect.x + rect.width + gap, rect.y - gap - height),
+        bound(rect.x - gap - width, rect.y + rect.height + gap),
+        bound(rect.x + rect.width + gap, rect.y + rect.height + gap),
       ])
       .filter((point) => !hit(point.x, point.y))
       .sort((a, b) => Math.hypot(a.x - current.x, a.y - current.y) - Math.hypot(b.x - current.x, b.y - current.y))[0];
     if (!best) return;
+    if (smooth) {
+      target.current = best;
+      desired.current = best;
+      pendingPersist.current = true;
+      frame.current ??= requestAnimationFrame(animate);
+      return;
+    }
     cancelAnimationFrame(frame.current);
     settle(best);
   };
 
+  self.current.reconcile = () => pushOffFixed({ smooth: true });
+
   useLayoutEffect(() => {
     const natural = { width: panel.current.offsetWidth, height: panel.current.offsetHeight };
+    const saved = getPanelState(panelId);
     const bounds = {
-      width: Math.min(natural.width, Math.max(1, window.innerWidth - panelEdgePadding * 2)),
-      height: Math.min(natural.height, Math.max(1, window.innerHeight - panelEdgePadding * 2)),
+      width: Math.max(1, Math.min(saved?.width ?? natural.width, maxPanelWidth, window.innerWidth - panelEdgePadding * 2)),
+      height: Math.max(1, Math.min(saved?.height ?? natural.height, maxPanelHeight, window.innerHeight - panelEdgePadding * 2)),
     };
     panel.current.style.width = `${bounds.width}px`;
     panel.current.style.height = `${bounds.height}px`;
@@ -123,15 +176,46 @@ export function usePanel(panelId, registry) {
     for (let y = panelEdgePadding + 12; y < maxY; y += bounds.height + 12) ys.add(y);
 
     const rects = others();
-    const placed =
+    const maxSavedX = Math.max(panelEdgePadding, window.innerWidth - bounds.width - panelEdgePadding);
+    const maxSavedY = Math.max(panelEdgePadding, window.innerHeight - bounds.height - panelEdgePadding);
+    const savedPosition = saved
+      ? {
+          x: Math.max(panelEdgePadding, Math.min(saved.x, maxSavedX)),
+          y: Math.max(panelEdgePadding, Math.min(saved.y, maxSavedY)),
+        }
+      : null;
+    const placed = savedPosition ??
       [...xs]
         .flatMap((x) => [...ys].map((y) => ({ x, y })))
         .sort((a, b) => Math.hypot(a.x - center.x, a.y - center.y) - Math.hypot(b.x - center.x, b.y - center.y))
         .find(({ x, y }) => rects.every((rect) => clear(x, y, bounds.width, bounds.height, rect))) ?? center;
     settle(placed);
+    const adopt = optionsRef.current.adoptDrag;
+    if (adopt) {
+      const grabX = adopt.x - placed.x;
+      const grabY = adopt.y - placed.y;
+      drag.current = {
+        id: adopt.pointerId,
+        dx: grabX,
+        dy: grabY,
+        grabX,
+        grabY,
+        samples: [{ x: adopt.x, y: adopt.y, time: performance.now() }],
+        started: true,
+        adopted: true,
+        startX: adopt.x,
+        startY: adopt.y,
+        tab: null,
+        pulling: false,
+      };
+      panel.current.style.transformOrigin = `${grabX}px ${grabY}px`;
+      setDragCursor(true);
+    }
     desired.current = placed;
-    desiredSize.current = natural;
+    desiredSize.current = saved?.width && saved?.height ? bounds : natural;
     registry.set(panelId, self.current);
+    pushOffFixed();
+    desired.current = target.current;
     return () => {
       registry.delete(panelId);
     };
@@ -150,19 +234,39 @@ export function usePanel(panelId, registry) {
       };
       frame.current ??= requestAnimationFrame(animate);
     };
+    const restoreSaved = () => {
+      const saved = getPanelState(panelId);
+      if (!saved) return;
+      const width = Math.max(1, Math.min(saved.width ?? size.current.width, maxPanelWidth, window.innerWidth - panelEdgePadding * 2));
+      const height = Math.max(1, Math.min(saved.height ?? size.current.height, maxPanelHeight, window.innerHeight - panelEdgePadding * 2));
+      targetSize.current = { width, height };
+      desiredSize.current = { width, height };
+      target.current = {
+        x: Math.max(panelEdgePadding, Math.min(saved.x, window.innerWidth - width - panelEdgePadding)),
+        y: Math.max(panelEdgePadding, Math.min(saved.y, window.innerHeight - height - panelEdgePadding)),
+      };
+      desired.current = target.current;
+      frame.current ??= requestAnimationFrame(animate);
+    };
     const observer = new ResizeObserver(() => {
       if (frame.current !== null) return;
       size.current = { width: panel.current.offsetWidth, height: panel.current.offsetHeight };
     });
     observer.observe(panel.current);
+    const unsubscribeLayout = subscribeLayout(restoreSaved);
+    restoreSaved();
     window.addEventListener("resize", clamp);
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
     return () => {
       observer.disconnect();
+      unsubscribeLayout();
       window.removeEventListener("resize", clamp);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      if (drag.current?.started || drag.current?.pulling) setDragCursor(false);
       cancelAnimationFrame(frame.current);
     };
   }, []);
@@ -205,18 +309,22 @@ export function usePanel(panelId, registry) {
     size.current = nextSize;
     panel.current.style.width = `${nextSize.width}px`;
     panel.current.style.height = `${nextSize.height}px`;
+    const dt = Math.min(0.05, elapsed / 1000);
+    const targetTilt = drag.current?.started ? Math.max(-10, Math.min(10, (goal.x - next.x) * 0.22)) : 0;
+    const nextRot = rotation.current + (targetTilt - rotation.current) * (1 - Math.exp(-dt * 12));
     const positionSettled = Math.hypot(goal.x - next.x, goal.y - next.y) < 0.5;
     const sizeSettled = !resizeReturn.current && Math.abs(goalSize.width - nextSize.width) < 0.5 && Math.abs(goalSize.height - nextSize.height) < 0.5;
-    if (positionSettled && sizeSettled) {
+    const rotSettled = Math.abs(nextRot) < 0.05;
+    if (positionSettled && sizeSettled && rotSettled) {
       size.current = goalSize;
       panel.current.style.width = `${goalSize.width}px`;
       panel.current.style.height = `${goalSize.height}px`;
       settle(next);
       pushOffFixed();
-      pushPanels(panelId, registry);
+      if (getSetting("panelCollision", false)) pushPanels(panelId, registry);
       return;
     }
-    move(next);
+    move(next, nextRot);
     frame.current = requestAnimationFrame(animate);
   };
 
@@ -228,14 +336,24 @@ export function usePanel(panelId, registry) {
       (event.target.closest("button") && !dragSurface)
     ) return;
     event.preventDefault();
+    const grabX = event.clientX - position.current.x;
+    const grabY = event.clientY - position.current.y;
+    if (!dragSurface) {
+      panel.current.style.transformOrigin = `${grabX}px ${grabY}px`;
+      setDragCursor(true);
+    }
     drag.current = {
       id: event.pointerId,
-      dx: event.clientX - position.current.x,
-      dy: event.clientY - position.current.y,
+      dx: grabX,
+      dy: grabY,
+      grabX,
+      grabY,
       samples: [{ x: event.clientX, y: event.clientY, time: performance.now() }],
       started: !dragSurface,
       startX: event.clientX,
       startY: event.clientY,
+      tab: event.target.closest("[data-tab-shell]")?.dataset.tabShell ?? null,
+      pulling: false,
     };
   };
 
@@ -283,9 +401,29 @@ export function usePanel(panelId, registry) {
 
     const dragging = drag.current;
     if (!dragging || dragging.id !== event.pointerId) return;
+    if (dragging.adopted && !(event.buttons & 1)) {
+      onPointerUp(event);
+      return;
+    }
+    if (dragging.pulling) {
+      const result = optionsRef.current.onTabDrag?.({ phase: "move", tabId: dragging.tab, x: event.clientX, y: event.clientY, pointerId: event.pointerId });
+      if (result === "handoff") drag.current = null;
+      return;
+    }
     if (!dragging.started) {
-      if (Math.hypot(event.clientX - dragging.startX, event.clientY - dragging.startY) < 5) return;
+      const movedX = event.clientX - dragging.startX;
+      const movedY = event.clientY - dragging.startY;
+      if (Math.hypot(movedX, movedY) < 5) return;
+      if (dragging.tab && optionsRef.current.onTabDrag && Math.abs(movedY) > Math.abs(movedX)) {
+        dragging.pulling = true;
+        setDragCursor(true);
+        const result = optionsRef.current.onTabDrag({ phase: "move", tabId: dragging.tab, x: event.clientX, y: event.clientY, pointerId: event.pointerId });
+        if (result === "handoff") drag.current = null;
+        return;
+      }
       dragging.started = true;
+      panel.current.style.transformOrigin = `${dragging.grabX}px ${dragging.grabY}px`;
+      setDragCursor(true);
     }
     const now = performance.now();
     dragging.samples.push({ x: event.clientX, y: event.clientY, time: now });
@@ -321,6 +459,7 @@ export function usePanel(panelId, registry) {
       desired.current = target.current;
       resizeReturn.current = overMax ? { start, startedAt: performance.now() } : null;
       resizing.current = null;
+      pendingPersist.current = true;
       frame.current ??= requestAnimationFrame(animate);
       return;
     }
@@ -328,7 +467,13 @@ export function usePanel(panelId, registry) {
     const dragging = drag.current;
     if (!dragging || dragging.id !== event.pointerId) return;
     drag.current = null;
+    if (dragging.pulling) {
+      setDragCursor(false);
+      optionsRef.current.onTabDrag?.({ phase: "end", tabId: dragging.tab, x: event.clientX, y: event.clientY });
+      return;
+    }
     if (!dragging.started) return;
+    setDragCursor(false);
 
     const now = performance.now();
     dragging.samples.push({ x: event.clientX, y: event.clientY, time: now });
@@ -340,7 +485,11 @@ export function usePanel(panelId, registry) {
     const cappedDrift = (velocity) => Math.max(-18, Math.min(18, velocity * 60));
     const driftX = Math.abs(velocityX) > 0.12 ? cappedDrift(velocityX) : 0;
     const driftY = Math.abs(velocityY) > 0.12 ? cappedDrift(velocityY) : 0;
-    if (driftX === 0 && driftY === 0) return;
+    if (driftX === 0 && driftY === 0) {
+      pendingPersist.current = true;
+      frame.current ??= requestAnimationFrame(animate);
+      return;
+    }
 
     target.current = resolvePanelPosition(
       target.current,
@@ -350,6 +499,7 @@ export function usePanel(panelId, registry) {
       others(),
     );
     desired.current = target.current;
+    pendingPersist.current = true;
     frame.current ??= requestAnimationFrame(animate);
   };
 

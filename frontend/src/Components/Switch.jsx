@@ -1,4 +1,3 @@
-// @limnixz
 const sizes = {
     md: {
         track: "h-5 w-9 px-0.5 py-px",
@@ -8,8 +7,8 @@ const sizes = {
     },
     sm: {
         track: "h-[16.8px] w-[30px] px-0.5 py-[1.4px]",
-        knob: "h-3 w-3.5",
-        travel: "translate-x-2.5",
+        knob: "size-3",
+        travel: "translate-x-[13px]",
         gap: "gap-1",
     },
 };
@@ -22,24 +21,21 @@ export function Switch({ checked = false, onChange, size = "md", label, classNam
     return (
         <button
             type="button"
-            role="switch"
-            aria-checked={checked}
-            aria-label={typeof label === "string" ? label : undefined}
+            data-checked={checked ? "true" : "false"}
             onClick={() => onChange?.(!checked)}
             className={`flex w-fit max-w-full min-w-0 cursor-pointer items-center text-xs text-text-white ${s.gap} ${className}`}
         >
             <span
-                className={`relative flex shrink-0 items-center overflow-hidden rounded-xl border bg-toolbar transition-colors duration-250 ease-slow ${s.track} ${
-                    checked ? "border-stroke-light" : "border-stroke"
-                }`}
+                className={`relative flex shrink-0 items-center overflow-hidden rounded-xl border bg-toolbar transition-colors duration-250 ease-slow ${s.track} border-stroke`}
             >
-                <span aria-hidden="true" className={`absolute inset-0 bg-tb-button ${fade} ${checked ? "opacity-100" : "opacity-0"}`} />
+                <span className={`absolute inset-0 bg-tb-button ${fade} ${checked ? "opacity-100" : "opacity-0"}`} />
                 <span
-                    className={`relative shrink-0 overflow-hidden rounded-full bg-tb-button transition-transform duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] ${s.knob} ${
+                    className={`relative shrink-0 rounded-full bg-tb-button transition-transform duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] ${s.knob} ${
                         checked ? s.travel : ""
                     }`}
+                    style={{ willChange: "transform" }}
                 >
-                    <span aria-hidden="true" className={`absolute inset-0 bg-toolbar ${fade} ${checked ? "opacity-100" : "opacity-0"}`} />
+                    <span className={`absolute inset-0 rounded-full bg-toolbar ${fade} ${checked ? "opacity-100" : "opacity-0"}`} />
                 </span>
             </span>
             {label !== undefined && <span className="min-w-0 truncate">{label}</span>}

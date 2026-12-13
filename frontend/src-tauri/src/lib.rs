@@ -4,6 +4,9 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
+use include_dir::{include_dir, Dir};
+
+static BUNDLED_THEMES: Dir = include_dir!("$CARGO_MANIFEST_DIR/../src/themes");
 #[cfg(target_os = "macos")]
 use std::process::{Child, Command, Stdio};
 use std::path::PathBuf;
@@ -100,6 +103,12 @@ fn external_config_path(
         .join("config.jsonc"))
 }
 
+fn ui_config_path(
+    app_handle: &tauri::AppHandle,
+) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    Ok(external_config_path(app_handle)?.with_file_name("uiConfig.jsonc"))
+}
+
 #[cfg(target_os = "macos")]
 unsafe extern "C" {
     fn rbxContentRect(out: *mut f64, id: *mut u32, needsOrder: *mut bool, below: *mut bool, focused: *mut bool) -> bool;
@@ -112,6 +121,7 @@ unsafe extern "C" {
     fn setPointerCursor(cursor: i32);
     fn startAltTap(callback: extern "C" fn());
     fn mouseButtons() -> i32;
+    fn shiftHeld() -> bool;
     fn requestPermissions() -> i32;
 }
 
@@ -236,6 +246,7 @@ fn watchMouse(window: tauri::WebviewWindow) {
         let mut enabled = false;
         let mut lastPoint = None;
         let mut wasPressed = false;
+        let mut lastShift = false;
         loop {
             std::thread::sleep(Duration::from_millis(12));
             let Ok(nsWindow) = window.ns_window() else {
@@ -254,6 +265,14 @@ fn watchMouse(window: tauri::WebviewWindow) {
             } else if !hasPoint && lastPoint.take().is_some() {
                 if let Some(handle) = app.get() {
                     let _ = handle.emit("noxium-hover", [-1.0, -1.0]);
+                }
+            }
+
+            let shift = active && unsafe { shiftHeld() };
+            if shift != lastShift {
+                lastShift = shift;
+                if let Some(handle) = app.get() {
+                    let _ = handle.emit("noxium-shift", shift);
                 }
             }
 
@@ -320,6 +339,9 @@ fn set_pointer(app_handle: tauri::AppHandle, cursor: String) -> Result<(), Strin
         "pointer" => 1,
         "resize" => 2,
         "not-allowed" => 3,
+        "grab" => 4,
+        "grabbing" => 5,
+        "ew-resize" => 6,
         _ => 0,
     };
     if pointerMode.swap(mode, Ordering::Relaxed) == mode {
@@ -338,7 +360,7 @@ fn httpRequest(port: u16, method: &str, path: &str, body: &str) -> Result<(u16, 
     let address = SocketAddr::from(([127, 0, 0, 1], port));
     let mut stream =
         TcpStream::connect_timeout(&address, Duration::from_millis(300)).map_err(|error| error.to_string())?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(8)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(3)));
     let request = format!(
         "{method} /{path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -470,6 +492,33 @@ fn external_config_directory(app_handle: tauri::AppHandle) -> Result<String, Str
 }
 
 #[tauri::command]
+fn noxium_directory(app_handle: tauri::AppHandle) -> Result<String, String> {
+    let path = app_handle
+        .path()
+        .document_dir()
+        .map_err(|error| error.to_string())?
+        .join("Noxium");
+    fs::create_dir_all(&path).map_err(|error| error.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn read_ui_config(app_handle: tauri::AppHandle) -> Result<String, String> {
+    let path = ui_config_path(&app_handle).map_err(|error| error.to_string())?;
+    match fs::read_to_string(path) {
+        Ok(contents) => strip_jsonc_comments(&contents),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok("{}".into()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+fn write_ui_config(app_handle: tauri::AppHandle, contents: String) -> Result<(), String> {
+    let path = ui_config_path(&app_handle).map_err(|error| error.to_string())?;
+    write_config_file(&path, &contents).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 fn request_permissions() -> serde_json::Value {
     #[cfg(target_os = "macos")]
     {
@@ -483,6 +532,386 @@ fn request_permissions() -> serde_json::Value {
 
     #[cfg(not(target_os = "macos"))]
     serde_json::json!({ "supported": false })
+}
+
+#[tauri::command]
+fn read_saved_config(app_handle: tauri::AppHandle, name: String) -> Result<String, String> {
+    if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
+        return Err("invalid config name".into());
+    }
+    let path = external_config_path(&app_handle)
+        .map_err(|error| error.to_string())?
+        .with_file_name("Saved")
+        .join(format!("{name}.jsonc"));
+    fs::read_to_string(path).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn saved_config_names(app_handle: tauri::AppHandle) -> Result<Vec<String>, String> {
+    let folder = external_config_path(&app_handle)
+        .map_err(|error| error.to_string())?
+        .with_file_name("Saved");
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Ok(Vec::new());
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(|entry| {
+            let path = entry.ok()?.path();
+            if path.extension()?.to_str()? != "jsonc" {
+                return None;
+            }
+            path.file_stem()?.to_str().map(str::to_string)
+        })
+        .collect();
+    names.sort();
+    Ok(names)
+}
+
+fn validate_config_contents(contents: &str) -> Result<(), String> {
+    let json = strip_jsonc_comments(contents)?;
+    let value: serde_json::Value =
+        serde_json::from_str(&json).map_err(|error| format!("invalid config: {error}"))?;
+    if value.is_object() {
+        Ok(())
+    } else {
+        Err("config must be a json object".into())
+    }
+}
+
+#[tauri::command]
+fn check_config(contents: String) -> Result<(), String> {
+    validate_config_contents(&contents)
+}
+
+#[tauri::command]
+fn save_config(app_handle: tauri::AppHandle, name: String, contents: String) -> Result<String, String> {
+    validate_config_contents(&contents)?;
+    let folder = external_config_path(&app_handle)
+        .map_err(|error| error.to_string())?
+        .with_file_name("Saved");
+    fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+
+    let cleaned: String = name
+        .trim()
+        .trim_end_matches(".jsonc")
+        .chars()
+        .map(|character| if character.is_alphanumeric() || " -_.()".contains(character) { character } else { '-' })
+        .collect();
+    let stem = match cleaned.trim().trim_matches('.') {
+        "" => "config",
+        text => text,
+    };
+
+    let mut file_name = format!("{stem}.jsonc");
+    let mut number = 2;
+    while folder.join(&file_name).exists() {
+        file_name = format!("{stem} ({number}).jsonc");
+        number += 1;
+    }
+
+    fs::write(folder.join(&file_name), contents).map_err(|error| error.to_string())?;
+    Ok(file_name)
+}
+
+#[tauri::command]
+fn create_theme(app_handle: tauri::AppHandle, name: String, author: String, theme_type: String) -> Result<String, String> {
+    let type_folder = match theme_type.to_ascii_lowercase().as_str() {
+        "light" => "Light",
+        "misc"  => "Misc",
+        _       => "Dark",
+    };
+
+    let slugify = |s: &str| -> String {
+        s.trim()
+            .chars()
+            .map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+            .collect::<String>()
+            .split('-')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("-")
+    };
+
+    let author_slug = slugify(&author);
+    let name_slug   = slugify(&name);
+
+    let folder_name = if author_slug.is_empty() {
+        name_slug.clone()
+    } else {
+        format!("{}.{}", author_slug, name_slug)
+    };
+
+    let folder = app_handle
+        .path()
+        .document_dir()
+        .map_err(|e| e.to_string())?
+        .join("Noxium")
+        .join("External")
+        .join("Themes")
+        .join(type_folder)
+        .join(&folder_name);
+
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+
+    let theme_name  = name.trim().to_string();
+    let theme_author = if author.trim().is_empty() { "unknown".to_string() } else { author.trim().to_string() };
+    let identifier  = folder_name.clone();
+
+    let file_path = folder.join("theme.jsonc");
+    let name_json   = serde_json::to_string(&theme_name).map_err(|e| e.to_string())?;
+    let author_json = serde_json::to_string(&theme_author).map_err(|e| e.to_string())?;
+    let type_json   = serde_json::to_string(&theme_type).map_err(|e| e.to_string())?;
+    let id_json     = serde_json::to_string(&identifier).map_err(|e| e.to_string())?;
+    let contents = "{\n".to_string()
+        + "    \"name\": " + &name_json + ",\n"
+        + "    \"author\": " + &author_json + ",\n"
+        + "    \"type\": " + &type_json + ",\n"
+        + "    \"identifier\": " + &id_json + ",\n"
+        + "    \"components\": {\n"
+        + "    },\n"
+        + "    \"colors\": {\n"
+        + "        \"text-white\": \"#e2e2e2\",\n"
+        + "        \"text-black\": \"#292929\",\n"
+        + "        \"stroke\": \"#333333\",\n"
+        + "        \"hover\": \"#3e3e3e52\",\n"
+        + "        \"divider\": \"#b3b3b321\",\n"
+        + "        \"accent\": \"#2349b8\",\n"
+        + "        \"accent-stroke\": \"#5b86ff\",\n"
+        + "        \"button-stroke\": \"#aaaaaa\"\n"
+        + "    },\n"
+        + "    \"gradients\": {\n"
+        + "        \"toolbar\": \"linear-gradient(360deg, #0C0C0C 0%, #1F1F1F 100%)\",\n"
+        + "        \"tb-button\": \"linear-gradient(180deg, #ffffff 0%, #cecece 100%)\",\n"
+        + "        \"button\": \"linear-gradient(180deg, #f1f1f1 0%, #bcbcbc 100%)\"\n"
+        + "    }\n"
+        + "}\n";
+    fs::write(&file_path, contents).map_err(|e| e.to_string())?;
+
+    Ok(identifier)
+}
+
+fn bundled_theme_raw(identifier: &str) -> Option<&'static str> {
+    BUNDLED_THEMES.get_file(format!("{}/theme.jsonc", identifier)).and_then(|f| f.contents_utf8())
+}
+
+fn bundled_theme_locked(identifier: &str) -> bool {
+    bundled_theme_raw(identifier)
+        .and_then(|raw| strip_jsonc_comments(raw).ok())
+        .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
+        .and_then(|v| v.get("author").and_then(|a| a.as_str()).map(|s| s == "noxium"))
+        .unwrap_or(false)
+}
+
+fn theme_file_path(app_handle: &tauri::AppHandle, identifier: &str) -> Result<PathBuf, String> {
+    let base = app_handle
+        .path()
+        .document_dir()
+        .map_err(|e| e.to_string())?
+        .join("Noxium")
+        .join("External")
+        .join("Themes");
+    for type_folder in ["Dark", "Light", "Misc"] {
+        let candidate = base.join(type_folder).join(identifier).join("theme.jsonc");
+        if candidate.exists() {
+            return Ok(candidate);
+        }
+    }
+    Err(format!("theme '{}' not found", identifier))
+}
+
+#[tauri::command]
+fn delete_theme(app_handle: tauri::AppHandle, identifier: String) -> Result<(), String> {
+    if bundled_theme_locked(&identifier) {
+        return Err(format!("theme '{}' is locked and cannot be deleted", identifier));
+    }
+    let path = theme_file_path(&app_handle, &identifier)?;
+    let dir = path.parent().ok_or("theme has no parent directory")?;
+    fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn rename_theme(app_handle: tauri::AppHandle, identifier: String, new_name: String, new_author: String) -> Result<String, String> {
+    if bundled_theme_locked(&identifier) {
+        return Err(format!("theme '{}' is locked and cannot be renamed", identifier));
+    }
+    
+    let old_path = theme_file_path(&app_handle, &identifier)?;
+    let old_dir = old_path.parent().ok_or("theme has no parent directory")?.to_path_buf();
+    let type_dir = old_dir.parent().ok_or("theme type directory not found")?;
+    
+    let slugify = |s: &str| -> String {
+        s.trim()
+            .chars()
+            .map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+            .collect::<String>()
+            .split('-')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("-")
+    };
+    
+    let author_slug = slugify(&new_author);
+    let name_slug = slugify(&new_name);
+    
+    let new_folder_name = if author_slug.is_empty() {
+        name_slug.clone()
+    } else {
+        format!("{}.{}", author_slug, name_slug)
+    };
+    
+    let new_identifier = new_folder_name.clone();
+    let new_dir = type_dir.join(&new_folder_name);
+    
+    if new_dir.exists() && new_dir != old_dir {
+        return Err(format!("theme '{}' already exists", new_identifier));
+    }
+    
+    let theme_contents = fs::read_to_string(&old_path).map_err(|e| e.to_string())?;
+    let stripped = strip_jsonc_comments(&theme_contents).map_err(|e| e.to_string())?;
+    let mut theme: serde_json::Value = serde_json::from_str(&stripped).map_err(|e| e.to_string())?;
+    
+    if let Some(obj) = theme.as_object_mut() {
+        obj.insert("name".to_string(), serde_json::Value::String(new_name.trim().to_string()));
+        obj.insert("author".to_string(), serde_json::Value::String(new_author.trim().to_string()));
+        obj.insert("identifier".to_string(), serde_json::Value::String(new_identifier.clone()));
+    }
+    
+    let new_contents = serde_json::to_string_pretty(&theme).map_err(|e| e.to_string())?;
+    
+    if new_dir != old_dir {
+        fs::create_dir_all(&new_dir).map_err(|e| e.to_string())?;
+        let new_path = new_dir.join("theme.jsonc");
+        fs::write(&new_path, new_contents).map_err(|e| e.to_string())?;
+        fs::remove_dir_all(&old_dir).map_err(|e| e.to_string())?;
+    } else {
+        fs::write(&old_path, new_contents).map_err(|e| e.to_string())?;
+    }
+    
+    let ui_config = ui_config_path(&app_handle).map_err(|e| e.to_string())?;
+    if ui_config.exists() {
+        if let Ok(raw) = fs::read_to_string(&ui_config) {
+            if let Ok(stripped) = strip_jsonc_comments(&raw) {
+                if let Ok(mut config) = serde_json::from_str::<serde_json::Value>(&stripped) {
+                    if let Some(obj) = config.as_object_mut() {
+                        if let Some(active_theme) = obj.get("activeTheme").and_then(|v| v.as_str()) {
+                            if active_theme == identifier {
+                                obj.insert("activeTheme".to_string(), serde_json::Value::String(new_identifier.clone()));
+                                if let Ok(updated) = serde_json::to_string_pretty(&config) {
+                                    let _ = fs::write(&ui_config, updated);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    Ok(new_identifier)
+}
+
+#[tauri::command]
+fn save_theme(app_handle: tauri::AppHandle, identifier: String, contents: String) -> Result<(), String> {
+    if bundled_theme_locked(&identifier) {
+        return Err(format!("theme '{}' is locked and cannot be edited", identifier));
+    }
+    let path = theme_file_path(&app_handle, &identifier)?;
+    fs::write(&path, contents).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn load_theme(app_handle: tauri::AppHandle, identifier: String) -> Result<String, String> {
+    if let Some(raw) = bundled_theme_raw(&identifier) {
+        return Ok(raw.to_string());
+    }
+    let path = theme_file_path(&app_handle, &identifier)?;
+    fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_themes(app_handle: tauri::AppHandle) -> Result<Vec<serde_json::Value>, String> {
+    let base = app_handle
+        .path()
+        .document_dir()
+        .map_err(|e| e.to_string())?
+        .join("Noxium")
+        .join("External")
+        .join("Themes");
+    fs::create_dir_all(&base).map_err(|e| e.to_string())?;
+    let mut themes: Vec<serde_json::Value> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    for dir in BUNDLED_THEMES.dirs() {
+        let Some(identifier) = dir.path().file_name().and_then(|n| n.to_str()) else { continue };
+        let raw = match dir.get_file(format!("{}/theme.jsonc", identifier)).and_then(|f| f.contents_utf8()) {
+            Some(r) => r,
+            None => continue,
+        };
+        let parsed: Option<serde_json::Value> = strip_jsonc_comments(raw).ok()
+            .and_then(|json| serde_json::from_str(&json).ok());
+        let display_name = parsed.as_ref()
+            .and_then(|v| v.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
+            .unwrap_or_else(|| identifier.to_string());
+        let locked = parsed.as_ref()
+            .and_then(|v| v.get("author").and_then(|a| a.as_str()))
+            .map(|a| a == "noxium")
+            .unwrap_or(false);
+        let theme_type = parsed.as_ref()
+            .and_then(|v| v.get("type").and_then(|t| t.as_str()).map(|s| match s { "light" => "light", "misc" => "misc", _ => "dark" }.to_string()))
+            .unwrap_or_else(|| "dark".to_string());
+        seen.insert(identifier.to_string());
+        themes.push(serde_json::json!({
+            "identifier": identifier,
+            "name": display_name,
+            "type": theme_type,
+            "locked": locked
+        }));
+    }
+
+    let bundled_identifiers = seen.clone();
+
+    for type_folder in ["Dark", "Light", "Misc"] {
+        let dir = base.join(type_folder);
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let theme_file = path.join("theme.jsonc");
+            if !path.is_dir() || !theme_file.exists() { continue; }
+            let Some(folder_identifier) = path.file_name().and_then(|n| n.to_str()).map(|s| s.to_string()) else { continue };
+            if bundled_identifiers.contains(&folder_identifier) { continue; }
+            let raw_contents = fs::read_to_string(&theme_file).ok();
+            let parsed: Option<serde_json::Value> = raw_contents.as_deref()
+                .and_then(|raw| strip_jsonc_comments(raw).ok())
+                .and_then(|json| serde_json::from_str(&json).ok());
+            let display_name = parsed.as_ref()
+                .and_then(|v| v.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
+                .unwrap_or_else(|| folder_identifier.clone());
+            let identifier = if seen.contains(&folder_identifier) {
+                let mut n = 2u32;
+                loop {
+                    let candidate = format!("{}-{}", folder_identifier, n);
+                    if !seen.contains(&candidate) { break candidate; }
+                    n += 1;
+                }
+            } else {
+                folder_identifier.clone()
+            };
+            seen.insert(identifier.clone());
+            themes.push(serde_json::json!({
+                "identifier": identifier,
+                "name": display_name,
+                "type": type_folder.to_ascii_lowercase(),
+                "locked": false
+            }));
+        }
+    }
+    themes.sort_by(|a, b| {
+        a.get("name").and_then(|v| v.as_str()).unwrap_or("")
+            .cmp(b.get("name").and_then(|v| v.as_str()).unwrap_or(""))
+    });
+    Ok(themes)
 }
 
 #[tauri::command]
@@ -607,8 +1036,8 @@ fn update_config_contents(
         .and_then(serde_json::Value::as_object_mut)
         .ok_or_else(|| "unknown config group".to_string())?;
     if !section.contains_key(field) {
-        const DEFAULT_CONFIG: &str = include_str!("../../../backend/config.jsonc");
-        let defaults = strip_jsonc_comments(DEFAULT_CONFIG)?;
+        const defaultConfig: &str = include_str!("../../../backend/config.jsonc");
+        let defaults = strip_jsonc_comments(defaultConfig)?;
         let defaults: serde_json::Value = serde_json::from_str(&defaults).map_err(|error| error.to_string())?;
         if defaults.get(group).and_then(|group| group.get(field)).is_none() {
             return Err("unknown config field".into());
@@ -619,6 +1048,20 @@ fn update_config_contents(
     serde_json::to_string_pretty(&config).map_err(|error| error.to_string())
 }
 
+fn repaired(saved: &serde_json::Value, default: &serde_json::Value) -> Option<serde_json::Value> {
+    match default {
+        serde_json::Value::Bool(_) if !saved.is_boolean() => Some(
+            match saved.as_str().map(|text| text.trim().to_ascii_lowercase()).as_deref() {
+                Some("true") => serde_json::Value::Bool(true),
+                Some("false") => serde_json::Value::Bool(false),
+                _ => default.clone(),
+            },
+        ),
+        serde_json::Value::Number(_) if !saved.is_number() => Some(default.clone()),
+        _ => None,
+    }
+}
+
 fn fill_defaults(saved: &mut serde_json::Value, defaults: &serde_json::Value) -> bool {
     let (Some(saved), Some(defaults)) = (saved.as_object_mut(), defaults.as_object()) else {
         return false;
@@ -626,7 +1069,12 @@ fn fill_defaults(saved: &mut serde_json::Value, defaults: &serde_json::Value) ->
     let mut changed = false;
     for (name, value) in defaults {
         if let Some(current) = saved.get_mut(name) {
-            changed |= fill_defaults(current, value);
+            if value.is_object() {
+                changed |= fill_defaults(current, value);
+            } else if let Some(fixed) = repaired(current, value) {
+                *current = fixed;
+                changed = true;
+            }
         } else {
             saved.insert(name.clone(), value.clone());
             changed = true;
@@ -638,7 +1086,7 @@ fn fill_defaults(saved: &mut serde_json::Value, defaults: &serde_json::Value) ->
 fn ensure_external_configs(
     app_handle: &tauri::AppHandle,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    const DEFAULT_CONFIG: &str = include_str!("../../../backend/config.jsonc");
+    const defaultConfig: &str = include_str!("../../../backend/config.jsonc");
 
     let config_path = external_config_path(app_handle)?;
     let directory = config_path
@@ -646,17 +1094,37 @@ fn ensure_external_configs(
         .ok_or("config file has no parent directory")?;
 
     fs::create_dir_all(&directory)?;
+    fs::create_dir_all(directory.join("Saved"))?;
+
+    let themes = app_handle.path().document_dir()?.join("Noxium").join("External").join("Themes");
+    for folder in ["Dark", "Light", "Misc"] {
+        fs::create_dir_all(themes.join(folder))?;
+    }
+
+    for dir in BUNDLED_THEMES.dirs() {
+        let Some(identifier) = dir.path().file_name().and_then(|n| n.to_str()) else { continue };
+        let Some(raw) = dir.get_file(format!("{}/theme.jsonc", identifier)).and_then(|f| f.contents_utf8()) else { continue };
+        let type_folder = strip_jsonc_comments(raw).ok()
+            .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
+            .and_then(|v| v.get("type").and_then(|t| t.as_str()).map(|s| match s { "light" => "Light", "misc" => "Misc", _ => "Dark" }.to_string()))
+            .unwrap_or_else(|| "Dark".to_string());
+        let dest = themes.join(&type_folder).join(identifier);
+        if !dest.exists() {
+            let _ = fs::create_dir_all(&dest);
+            let _ = fs::write(dest.join("theme.jsonc"), raw.as_bytes());
+        }
+    }
 
     let default_path = directory.join("defaultConfig.jsonc");
 
-    fs::write(&default_path, DEFAULT_CONFIG)?;
+    fs::write(&default_path, defaultConfig)?;
     if !config_path.exists() {
-        fs::write(&config_path, DEFAULT_CONFIG)?;
+        fs::write(&config_path, defaultConfig)?;
     } else {
         let saved = fs::read_to_string(&config_path)?;
         let saved = strip_jsonc_comments(&saved).map_err(std::io::Error::other)?;
         let mut saved: serde_json::Value = serde_json::from_str(&saved)?;
-        let defaults = strip_jsonc_comments(DEFAULT_CONFIG).map_err(std::io::Error::other)?;
+        let defaults = strip_jsonc_comments(defaultConfig).map_err(std::io::Error::other)?;
         let defaults: serde_json::Value = serde_json::from_str(&defaults)?;
         let mut changed = false;
         if let Some(esp) = saved.get_mut("esp").and_then(serde_json::Value::as_object_mut) {
@@ -669,6 +1137,37 @@ fn ensure_external_configs(
         if changed {
             write_config_file(&config_path, &serde_json::to_string_pretty(&saved)?)?;
         }
+    }
+
+    let layout_config_path = directory.join("layoutConfig.jsonc");
+    if layout_config_path.exists() {
+        let ui_config_path = directory.join("uiConfig.jsonc");
+        let migrated: Option<serde_json::Value> = fs::read_to_string(&layout_config_path).ok()
+            .and_then(|raw| strip_jsonc_comments(&raw).ok())
+            .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok());
+        if let Some(mut src) = migrated {
+            if let Some(obj) = src.as_object_mut() {
+                obj.remove("theme");
+            }
+            let existing: serde_json::Value = fs::read_to_string(&ui_config_path).ok()
+                .and_then(|raw| strip_jsonc_comments(&raw).ok())
+                .and_then(|json| serde_json::from_str(&json).ok())
+                .unwrap_or_else(|| serde_json::json!({}));
+            let mut merged = existing;
+            if let (Some(dst), Some(additions)) = (merged.as_object_mut(), src.as_object()) {
+                for (k, v) in additions {
+                    dst.entry(k).or_insert_with(|| v.clone());
+                }
+            }
+            let _ = write_config_file(&ui_config_path, &serde_json::to_string_pretty(&merged).unwrap_or_default());
+        }
+        let _ = fs::remove_file(&layout_config_path);
+    }
+
+    let ui_config_path = directory.join("uiConfig.jsonc");
+    if !ui_config_path.exists() {
+        let default_ui = serde_json::json!({ "__settings": { "activeTheme": "noxium-dark" } });
+        let _ = write_config_file(&ui_config_path, &serde_json::to_string_pretty(&default_ui).unwrap_or_default());
     }
 
     Ok(())
@@ -687,9 +1186,22 @@ pub fn run() {
             watch_backend,
             read_external_config,
             external_config_directory,
+            noxium_directory,
             request_permissions,
             write_external_config,
-            update_external_config
+            save_config,
+            check_config,
+            saved_config_names,
+            read_saved_config,
+            update_external_config,
+            read_ui_config,
+            write_ui_config,
+            save_theme,
+            load_theme,
+            list_themes,
+            create_theme,
+            delete_theme,
+            rename_theme
         ])
         .setup(|setupApp| {
             ensure_external_configs(setupApp.handle())?;
@@ -737,6 +1249,25 @@ mod tests {
         let parsed = serde_json::from_str::<serde_json::Value>(&updated).unwrap();
 
         assert_eq!(parsed["walkspeed"]["enabled"], true);
+    }
+
+    #[test]
+    fn repairs_wrongly_typed_saved_values() {
+        let defaults = serde_json::json!({ "triggerbot": { "wallcheck": true, "delay": 1, "toggle": "F3" } });
+        let mut saved = serde_json::json!({ "triggerbot": { "wallcheck": "false", "delay": "fast", "toggle": -1 } });
+
+        assert!(fill_defaults(&mut saved, &defaults));
+        assert_eq!(saved["triggerbot"]["wallcheck"], false);
+        assert_eq!(saved["triggerbot"]["delay"], 1);
+        assert_eq!(saved["triggerbot"]["toggle"], -1);
+        assert!(!fill_defaults(&mut saved, &defaults));
+    }
+
+    #[test]
+    fn rejects_configs_that_are_not_json_objects() {
+        assert!(validate_config_contents("{ \"esp\": { \"enabled\": true, } }").is_ok());
+        assert!(validate_config_contents("[1, 2]").is_err());
+        assert!(validate_config_contents("not json").is_err());
     }
 
     #[test]

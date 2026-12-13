@@ -1,4 +1,3 @@
-// @limnixz
 import { useEffect, useRef, useState } from "react";
 import { IconSearch } from "@tabler/icons-react";
 import { searchEntries } from "../utils/searchIndex";

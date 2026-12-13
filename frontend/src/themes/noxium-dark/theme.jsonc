@@ -1,0 +1,37 @@
+{
+    "name": "Noxium Dark",
+    "author": "noxium",
+    "type": "dark",
+    "identifier": "noxium-dark",
+    "components": {
+        "textInput": {
+            "background": "#1f1f1f",
+            "border": "#333333",
+            "textColor": "#e2e2e2",
+            "padding": "0.5rem",
+            "borderRadius": "0.25rem",
+            "fontSize": "1rem",
+            "fontWeight": "bold",
+            "css_overrides": {
+                "allow-tw-css": true,
+                "removals": ["box-shadow", "outline", "border-color"],
+                "color": "#e2e2e2"
+            }
+        }
+    },
+    "colors": {
+        "text-white": "#e2e2e2",
+        "text-black": "#292929",
+        "stroke": "#333333",
+        "hover": "#3e3e3e52",
+        "divider": "#b3b3b321",
+        "accent": "#2349b8",
+        "accent-stroke": "#5b86ff",
+        "button-stroke": "#aaaaaa"
+    },
+    "gradients": {
+        "toolbar": "linear-gradient(360deg, #0C0C0C 0%, #1F1F1F 100%)",
+        "tb-button": "linear-gradient(180deg, #ffffff 0%, #cecece 100%)",
+        "button": "linear-gradient(180deg, #f1f1f1 0%, #bcbcbc 100%)"
+    }
+}

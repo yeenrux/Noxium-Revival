@@ -16,6 +16,13 @@ typedef int (*DefaultConnectionFn)(void);
 typedef CGError (*SetConnectionPropertyFn)(int, int, CFStringRef, CFTypeRef);
 
 static BOOL textInputActive;
+static pid_t textInputReturnPid;
+
+static void setPreventsActivation(NSWindow* window, BOOL prevents) {
+    SEL selector = NSSelectorFromString(@"_setPreventsActivation:");
+    if ([window respondsToSelector:selector])
+        ((void (*)(id, SEL, BOOL))objc_msgSend)(window, selector, prevents);
+}
 
 @interface NoxPanel : NSPanel
 @end
@@ -37,9 +44,7 @@ void makeOverlay(void* nsWindow) {
     NSPanel* panel = (NSPanel*)window;
     panel.styleMask |= NSWindowStyleMaskNonactivatingPanel;
     panel.level = NSNormalWindowLevel;
-    SEL preventsActivation = NSSelectorFromString(@"_setPreventsActivation:");
-    if ([panel respondsToSelector:preventsActivation])
-        ((void (*)(id, SEL, BOOL))objc_msgSend)(panel, preventsActivation, YES);
+    setPreventsActivation(panel, YES);
     panel.becomesKeyOnlyIfNeeded = YES;
     panel.hidesOnDeactivate = NO;
     panel.acceptsMouseMovedEvents = YES;
@@ -76,8 +81,16 @@ void setTextInput(void* nsWindow, bool active) {
     }
 
     textInputActive = active;
+    NSPanel* panel = (NSPanel*)window;
 
     if (active) {
+        NSRunningApplication* frontmost = NSWorkspace.sharedWorkspace.frontmostApplication;
+        if (frontmost && frontmost.processIdentifier != getpid())
+            textInputReturnPid = frontmost.processIdentifier;
+
+        panel.styleMask &= ~NSWindowStyleMaskNonactivatingPanel;
+        setPreventsActivation(panel, NO);
+        [NSApp activateIgnoringOtherApps:YES];
         [window makeKeyWindow];
         NSView* webView = findWebView(window.contentView);
         if (webView)
@@ -88,6 +101,16 @@ void setTextInput(void* nsWindow, bool active) {
     [window makeFirstResponder:nil];
     if (window.isKeyWindow)
         [window resignKeyWindow];
+    panel.styleMask |= NSWindowStyleMaskNonactivatingPanel;
+    setPreventsActivation(panel, YES);
+
+    NSRunningApplication* frontmost = NSWorkspace.sharedWorkspace.frontmostApplication;
+    if (frontmost.processIdentifier == getpid() && textInputReturnPid > 0) {
+        NSRunningApplication* previous = [NSRunningApplication runningApplicationWithProcessIdentifier:textInputReturnPid];
+        if (previous && !previous.terminated)
+            [previous activateWithOptions:NSApplicationActivateIgnoringOtherApps];
+    }
+    textInputReturnPid = 0;
 }
 
 static NSMutableDictionary<NSNumber*, NSString*>* processNames;
@@ -283,6 +306,10 @@ int mouseButtons(void) {
     return (int)[NSEvent pressedMouseButtons];
 }
 
+bool shiftHeld(void) {
+    return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskShift) != 0;
+}
+
 int requestPermissions(void) {
     @autoreleasepool {
         NSDictionary* options = @{(__bridge id)kAXTrustedCheckOptionPrompt: @YES};
@@ -302,8 +329,14 @@ void setPointerCursor(int mode) {
     NSCursor* cursor = [NSCursor arrowCursor];
     if (mode == 1)
         cursor = [NSCursor pointingHandCursor];
+    else if (mode == 4)
+        cursor = [NSCursor openHandCursor];
+    else if (mode == 5)
+        cursor = [NSCursor closedHandCursor];
     else if (mode == 3)
         cursor = [NSCursor operationNotAllowedCursor];
+    else if (mode == 6)
+        cursor = [NSCursor resizeLeftRightCursor];
     else if (mode == 2) {
         cursor = [NSCursor resizeUpDownCursor];
         SEL frameResize = NSSelectorFromString(@"frameResizeCursorFromPosition:inDirections:");

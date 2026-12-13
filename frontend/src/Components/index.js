@@ -10,5 +10,8 @@ export { Switch } from "./Switch";
 export { Slider } from "./Slider";
 export { Dropdown } from "./Dropdown";
 export { TextField } from "./TextField";
+export { ColorPicker } from "./ColorPicker";
 export { NameList } from "./NameList";
 export { Explorer } from "./Explorer";
+export { Modal } from "./Modal";
+export { ManagerWindow } from "./ManagerWindow";

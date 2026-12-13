@@ -1,7 +1,7 @@
 // @limnixz
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
-    AppHandle, Emitter, Wry,
+    AppHandle, Emitter, Manager, Wry,
     image::Image,
     menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem},
     tray::TrayIconBuilder,
@@ -9,6 +9,8 @@ use tauri::{
 
 
 pub static overlayHidden: AtomicBool = AtomicBool::new(false);
+
+const showDevtools: bool = true;
 
 enum Entry {
     Action(&'static str, &'static str),
@@ -18,10 +20,11 @@ enum Entry {
 
 use Entry::{Action, Check, Separator};
 
-const MENU: &[Entry] = &[
+const trayMenu: &[Entry] = &[
     Check("overlay", "Show Noxium", true),
     Action("editor", "Open Editor"),
     Action("instance", "New Instance"),
+    Action("devtools", "Open DevTools"),
     Separator,
     Action("quit", "Quit Noxium"),
 ];
@@ -31,6 +34,11 @@ fn handle(app: &AppHandle, menu: &Menu<Wry>, id: &str) {
         "overlay" => {
             if let Some(MenuItemKind::Check(item)) = menu.get(id) {
                 overlayHidden.store(!item.is_checked().unwrap_or(true), Ordering::Relaxed);
+            }
+        }
+        "devtools" => {
+            if let Some(window) = app.webview_windows().into_values().next() {
+                window.open_devtools();
             }
         }
         "quit" => app.exit(0),
@@ -44,7 +52,10 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     let handle = app.handle();
     let menu = Menu::new(handle)?;
 
-    for entry in MENU {
+    for entry in trayMenu {
+        if matches!(entry, Action("devtools", _)) && !showDevtools {
+            continue;
+        }
         let item: Box<dyn IsMenuItem<Wry>> = match entry {
             Action(id, label) => Box::new(MenuItem::with_id(handle, *id, *label, true, None::<&str>)?),
             Check(id, label, checked) => {

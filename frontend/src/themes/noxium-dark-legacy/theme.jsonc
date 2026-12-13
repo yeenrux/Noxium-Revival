@@ -1,0 +1,37 @@
+{
+    "name": "Noxium Dark (Legacy)",
+    "author": "noxium",
+    "identifier": "noxium-dark-legacy",
+    "components": {
+        "background": {
+            "background": "linear-gradient(180deg, #2b1641 0%, #0c001a 68.5%, #05000b 100%)",
+            "border": "linear-gradient(180deg, #441e6e 0%, #170a26 100%)"
+        }
+    },
+    "colors": {
+        "text-white": "#e2e2e2",
+        "text-black": "#292929",
+        "stroke": "#333333",
+        "hover": "#3e3e3e52",
+        "divider": "#b3b3b321",
+        "accent": "#2349b8",
+        "accent-stroke": "#5b86ff",
+        "button-stroke": "#aaaaaa"
+    },
+    "gradients": {
+        "toolbar": "linear-gradient(360deg, #0C0C0C 0%, #1F1F1F 100%)",
+        "tb-button": "linear-gradient(180deg, #ffffff 0%, #cecece 100%)",
+        "button": "linear-gradient(180deg, #f1f1f1 0%, #bcbcbc 100%)"
+    },
+    "overrides": {
+        "colors": {
+            "text-black": "#262428",
+            "stroke": "#362050",
+            "hover": "#5b348152",
+            "divider": "#d2bbe030"
+        },
+        "gradients": {
+            "toolbar": "linear-gradient(360deg, #11051f 0%, #28124e 100%)"
+        }
+    }
+}

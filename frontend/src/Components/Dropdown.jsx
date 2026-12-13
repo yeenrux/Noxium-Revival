@@ -1,7 +1,7 @@
-// @limnixz
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconChevronDown } from "@tabler/icons-react";
+import { DemoPauseContext } from "../utils/demoPause";
 
 const sizes = {
     md: { trigger: "h-7 px-2.5", option: "h-7 px-2.5", icon: "size-4", row: 28 },
@@ -23,7 +23,6 @@ function OptionImage({ src }) {
     return (
         <img
             src={src}
-            alt=""
             draggable={false}
             loading="lazy"
             onError={() => setFailed(true)}
@@ -32,7 +31,7 @@ function OptionImage({ src }) {
     );
 }
 
-export function Dropdown({ options = [], value, onChange, size = "md", label, placeholder = "select...", disabled = false, visible = true, delay = 0, fullWidth = false, fixedWidth = 0, className = "" }) {
+export function Dropdown({ options = [], value, onChange, size = "md", label, placeholder = "select...", disabled = false, visible = true, delay = 0, fullWidth = false, fixedWidth = 0, className = "", closeOnSelect = true }) {
     const s = sizes[size] ?? sizes.md;
     const pop = `origin-center transition-[opacity,scale,filter] duration-250 ease-slow ${
         visible ? "scale-100 opacity-100 blur-none" : "scale-105 opacity-0 blur-[4px]"
@@ -50,6 +49,7 @@ export function Dropdown({ options = [], value, onChange, size = "md", label, pl
     const selected = items[selectedIndex];
 
     const [open, setOpen] = useState(false);
+    const demoPaused = useContext(DemoPauseContext);
     const [mounted, setMounted] = useState(false);
     const [shown, setShown] = useState(false);
     const [highlighted, setHighlighted] = useState(0);
@@ -116,7 +116,7 @@ export function Dropdown({ options = [], value, onChange, size = "md", label, pl
         if (!item) return;
         if (value === undefined) setInnerValue(item.value);
         onChange?.(item.value);
-        setOpen(false);
+        if (closeOnSelect) setOpen(false);
     };
 
     useLayoutEffect(() => {
@@ -148,7 +148,11 @@ export function Dropdown({ options = [], value, onChange, size = "md", label, pl
     }, [open, mounted]);
 
     useEffect(() => {
-        if (!open) return;
+        if (disabled || !items.length) setOpen(false);
+    }, [disabled, items.length]);
+
+    useEffect(() => {
+        if (!open || demoPaused) return;
         const close = () => setOpen(false);
         const reposition = () => latestPlace.current();
         const onPointerDown = (event) => {
@@ -165,7 +169,7 @@ export function Dropdown({ options = [], value, onChange, size = "md", label, pl
             document.removeEventListener("pointerdown", onPointerDown, true);
             document.removeEventListener("noxium-outside-click", close);
         };
-    }, [open]);
+    }, [open, demoPaused]);
 
     useEffect(() => {
         if (!open || !mounted) return;
@@ -221,7 +225,7 @@ export function Dropdown({ options = [], value, onChange, size = "md", label, pl
                             ? `min-w-0 origin-center truncate text-xs text-text-white transition-[opacity,scale,filter,max-width,padding] duration-250 ease-slow ${
                                   labelHidden
                                       ? "max-w-0 scale-100 pr-0 opacity-0 blur-none"
-                                      : `max-w-full pr-2 ${visible ? "scale-100 opacity-100 blur-none" : "scale-105 opacity-0 blur-[4px]"}`
+                                      : `max-w-full pr-2 ${visible ? "scale-100 opacity-100 blur-none" : "scale-105 opacity-0 blur-xs"}`
                               }`
                             : `min-w-0 truncate text-xs text-text-white ${pop}`
                     }
@@ -230,16 +234,10 @@ export function Dropdown({ options = [], value, onChange, size = "md", label, pl
                     {label}
                 </span>
             )}
-            {!fullWidth && <span aria-hidden="true" className={fixedWidth ? "min-w-0 flex-1" : "min-w-2 flex-1"} />}
+            {!fullWidth && <span className={fixedWidth ? "min-w-0 flex-1" : "min-w-2 flex-1"} />}
             <button
                 ref={triggerRef}
                 type="button"
-                role="combobox"
-                aria-haspopup="listbox"
-                aria-expanded={open}
-                aria-controls={open ? listId : undefined}
-                aria-activedescendant={open ? `${listId}-${highlighted}` : undefined}
-                aria-label={typeof label === "string" ? label : undefined}
                 disabled={disabled}
                 onClick={() => (open ? setOpen(false) : openMenu())}
                 onKeyDown={onKeyDown}
@@ -250,7 +248,7 @@ export function Dropdown({ options = [], value, onChange, size = "md", label, pl
             >
                 <span className={`grid min-w-0 ${fullWidth || fixedWidth ? "flex-1" : ""}`}>
                     {(fullWidth || fixedWidth ? [] : [...items.map((item) => item.label), placeholder]).map((text, index) => (
-                        <span key={index} aria-hidden="true" className={`invisible col-start-1 row-start-1 truncate ${imagePad}`}>
+                        <span key={index} className={`invisible col-start-1 row-start-1 truncate ${imagePad}`}>
                             {text}
                         </span>
                     ))}
@@ -267,7 +265,6 @@ export function Dropdown({ options = [], value, onChange, size = "md", label, pl
             {fixedWidth > 0 && (
                 <span
                     ref={measureRef}
-                    aria-hidden="true"
                     className={`pointer-events-none invisible absolute left-0 top-0 flex items-center gap-2 whitespace-nowrap rounded-md border-2 text-xs ${s.trigger}`}
                 >
                     <span className="grid">
@@ -286,12 +283,11 @@ export function Dropdown({ options = [], value, onChange, size = "md", label, pl
                     <div
                         ref={menuRef}
                         id={listId}
-                        role="listbox"
                         data-solid
                         onMouseDown={(event) => event.preventDefault()}
-                        className={`fixed z-50 flex origin-center flex-col gap-0.5 overflow-y-auto rounded-lg border-2 border-stroke bg-toolbar p-1 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-[opacity,scale,filter] duration-250 ease-slow [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-                            open && shown ? "scale-100 opacity-100 blur-none" : "scale-105 opacity-0 blur-[4px]"
-                        } ${open ? "" : "pointer-events-none"}`}
+                        className={`fixed z-50 flex origin-center flex-col gap-0.5 overflow-y-auto rounded-lg border-2 border-stroke bg-toolbar p-1 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-[opacity,scale,filter] duration-250 ease-slow scrollbar-none [&::-webkit-scrollbar]:hidden ${
+                            open && shown ? "scale-100 opacity-100 blur-none" : "scale-105 opacity-0 blur-xs"
+                        } ${open && !demoPaused ? "" : "pointer-events-none"}`}
                         style={{
                             right: pos.right,
                             minWidth: pos.minWidth,
@@ -308,10 +304,10 @@ export function Dropdown({ options = [], value, onChange, size = "md", label, pl
                                 <div
                                     key={String(item.value)}
                                     id={`${listId}-${index}`}
-                                    role="option"
-                                    aria-selected={active}
                                     data-index={index}
-                                    onMouseEnter={() => setHighlighted(index)}
+                                    onMouseEnter={() => {
+                                        if (!demoPaused) setHighlighted(index);
+                                    }}
                                     onClick={() => select(item)}
                                     className={`flex shrink-0 cursor-pointer items-center rounded-sm text-xs transition-colors duration-175 ease-slow ${s.option} ${
                                         active

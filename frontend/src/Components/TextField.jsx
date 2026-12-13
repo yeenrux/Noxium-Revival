@@ -1,4 +1,3 @@
-// @limnixz
 import { useLayoutEffect, useRef, useState } from "react";
 
 const sizes = {
@@ -9,7 +8,7 @@ const sizes = {
 const minWidth = 40;
 const caretRoom = 2;
 
-export function TextField({ value = "", onChange, label, placeholder = "", size = "md", visible = true, delay = 0, className = "" }) {
+export function TextField({ value = "", onChange, label, placeholder = "", size = "md", visible = true, delay = 0, className = "", autoFocus = false, onValueChange, onEnter, type = "text", min, max, step }) {
     const [draft, setDraft] = useState(null);
     const cancelled = useRef(false);
     const text = draft ?? value;
@@ -29,18 +28,20 @@ export function TextField({ value = "", onChange, label, placeholder = "", size 
     }`;
 
     const commit = () => {
-        const typed = draft?.trim();
+        const typed = type === "number" ? Number(draft) : draft?.trim();
         const skip = cancelled.current;
         cancelled.current = false;
         setDraft(null);
-        if (skip || typed === undefined || typed === value) return;
+        if (skip || draft === null || (type === "number" && (draft.trim() === "" || !Number.isFinite(typed))) || (type === "number" ? typed === Number(value) : typed === value)) return;
         onChange?.(typed);
     };
 
     const onKeyDown = (event) => {
         event.stopPropagation();
-        if (event.key === "Enter") event.currentTarget.blur();
-        else if (event.key === "Escape") cancelled.current = true;
+        if (event.key === "Enter") {
+            event.currentTarget.blur();
+            onEnter?.();
+        } else if (event.key === "Escape") cancelled.current = true;
     };
 
     return (
@@ -52,13 +53,21 @@ export function TextField({ value = "", onChange, label, placeholder = "", size 
             )}
             <span aria-hidden="true" className="min-w-2 flex-1" />
             <input
+                type={type}
                 value={text}
+                min={min}
+                max={max}
+                step={step}
                 placeholder={placeholder}
                 spellCheck={false}
                 autoComplete="off"
                 aria-label={typeof label === "string" ? label : undefined}
-                onChange={(event) => setDraft(event.target.value)}
-                onFocus={() => setDraft(value)}
+                data-autofocus={autoFocus ? "" : undefined}
+                onChange={(event) => {
+                    setDraft(event.target.value);
+                    onValueChange?.(event.target.value);
+                }}
+                onFocus={() => setDraft(String(value))}
                 onBlur={commit}
                 onKeyDown={onKeyDown}
                 style={{

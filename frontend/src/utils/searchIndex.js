@@ -1,4 +1,3 @@
-// @limnixz
 import { allTabs } from "./tabState";
 import { features, formatFeatureText } from "./features";
 
@@ -13,9 +12,13 @@ function tidy(path, label) {
 
 function collect(sections, trail, tab, parent, entries) {
     for (const section of sections ?? []) {
-        if (!section || section.kind === "hidden") continue;
+        if (!section || section.kind === "hidden" || section.kind === "divider-v" || section.kind === "divider-h") continue;
         if (section.kind === "group") {
             collect(section.sections, [...trail, section.label], tab, parent, entries);
+            continue;
+        }
+        if (section.kind === "subgroup") {
+            collect(section.sections, trail, tab, parent, entries);
             continue;
         }
         entries.push({

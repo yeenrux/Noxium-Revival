@@ -1,4 +1,3 @@
-// @limnixz
 import { useEffect, useState } from "react";
 
 export function SwapIcon({ icon, replayKey, delay = 25, animateIn = false, isActive = false }) {
