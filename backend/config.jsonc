@@ -37,6 +37,7 @@
         "style": "2D_Box", // "2D_Box", "3D_Box", "2D_Camera", "Engine_Chams"
         "skeleton": false,
         "tracers": false,
+        "tracer_origin": "Torso", // "Torso", "Camera", "Mouse"
         "toggle": "F1",
         "stabilizer": true,
         "smoothing": true,

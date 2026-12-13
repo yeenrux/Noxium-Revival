@@ -8,7 +8,7 @@
 void updateFrames(uintptr_t base);
 float frameWidth(void);
 float frameHeight(void);
-void drawFrames(NSRect bounds);
+void drawFrames(NSRect bounds, NSPoint mouse);
 void drawFov(NSRect bounds, NSPoint mouse);
 void drawRadar(NSRect bounds);
 bool radarContainsPoint(NSRect bounds, NSPoint point);
@@ -86,9 +86,10 @@ static bool aboveRbx(NSWindow* panel, CGWindowID rbx) {
 @end
 
 static void drawFeatures(View* view) {
-    drawFrames(view.bounds);
     NSPoint mouse = [view.window convertPointFromScreen:[NSEvent mouseLocation]];
-    drawFov(view.bounds, [view convertPoint:mouse fromView:nil]);
+    mouse = [view convertPoint:mouse fromView:nil];
+    drawFrames(view.bounds, mouse);
+    drawFov(view.bounds, mouse);
     drawRadar(view.bounds);
 }
 

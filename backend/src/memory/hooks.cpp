@@ -126,10 +126,11 @@ bool remove(Hook& hook, size_t active) {
     }
 
     if (ok && current == hook.original) {
-        if (!hook.x86)
+        if (!hook.x86) {
             ok = idle(hook, active);
-        if (ok)
-            ok = mach_vm_deallocate(hook.task, hook.block, size) == KERN_SUCCESS;
+            if (ok)
+                ok = mach_vm_deallocate(hook.task, hook.block, size) == KERN_SUCCESS;
+        }
     }
     task_resume(hook.task);
     if (!ok)

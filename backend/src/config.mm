@@ -440,6 +440,7 @@ Data parse(const std::string& text) {
             NSMutableDictionary* esp = [root[@"esp"] mutableCopy];
             if (!esp[@"skeleton"]) esp[@"skeleton"] = @NO;
             if (!esp[@"tracers"]) esp[@"tracers"] = @NO;
+            if (!esp[@"tracer_origin"]) esp[@"tracer_origin"] = @"Torso";
             id oldMode = esp[@"mode"];
             if (!esp[@"style"]) esp[@"style"] = [oldMode isEqualToString:@"Engine_Chams"] ? @"Engine_Chams" : @"2D_Box";
             if ([esp[@"style"] isKindOfClass:[NSString class]] && [esp[@"style"] isEqualToString:@"Camera"]) esp[@"style"] = @"2D_Camera";
@@ -585,6 +586,8 @@ bool updateSettings(Data& data, const std::string& group, const std::string& jso
                         [after isEqualToString:@"Hybrid"];
                 if (valid && group == "esp" && [key isEqualToString:@"style"])
                     valid = [after isEqualToString:@"2D_Box"] || [after isEqualToString:@"3D_Box"] || [after isEqualToString:@"2D_Camera"] || [after isEqualToString:@"Engine_Chams"];
+                if (valid && group == "esp" && [key isEqualToString:@"tracer_origin"])
+                    valid = [@[@"Torso", @"Camera", @"Mouse"] containsObject:after];
                 if (valid && group == "radar" && [key isEqualToString:@"shape"])
                     valid = [after isEqualToString:@"Square"] || [after isEqualToString:@"Circle"];
                 if (valid && group == "radar" && [key isEqualToString:@"target_display"])

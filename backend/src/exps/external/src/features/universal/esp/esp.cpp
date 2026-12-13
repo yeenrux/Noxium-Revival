@@ -237,9 +237,7 @@ static Frame frame(uintptr_t inst, uintptr_t character, const visual::State& sta
     out.name = instance::name(inst);
     out.width = state.width;
     out.height = state.height;
-
     const auto& cfg = config::current().esp;
-
     if (!memory::read(humanoid + Offsets::Humanoid::Health, &out.health, sizeof(out.health)) || !memory::read(humanoid + Offsets::Humanoid::MaxHealth, &out.maxHealth, sizeof(out.maxHealth)) || !std::isfinite(out.health) || !std::isfinite(out.maxHealth) || out.health <= 0 || out.maxHealth <= 0)
         return out;
 
@@ -253,8 +251,9 @@ static Frame frame(uintptr_t inst, uintptr_t character, const visual::State& sta
             return true;
         };
         visual::Vec3 from{}, to{};
-        if (local.character != character && memory::valid(local.character) && torso(local.character, rig::type(local.humanoid), from) && torso(character, rigType, to)) {
-            if (!visual::project(state, from, out.tracer[0])) out.tracer[0] = {state.width * 0.5f, state.height * 0.5f};
+        if (local.character != character && torso(character, rigType, to)) {
+            out.tracer[0] = {state.width * 0.5f, state.height * 0.5f};
+            if (config::current().text("esp", "tracer_origin") == "Torso" && memory::valid(local.character) && torso(local.character, rig::type(local.humanoid), from)) visual::project(state, from, out.tracer[0]);
             out.tracer[0].x = std::clamp(out.tracer[0].x, 0.0f, state.width);
             out.tracer[0].y = std::clamp(out.tracer[0].y, 0.0f, state.height);
             if (!visual::project(state, to, out.tracer[1])) {

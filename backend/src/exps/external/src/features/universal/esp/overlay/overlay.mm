@@ -133,10 +133,9 @@ static void drawNameplate(const esp::Frame& frame, const NSRect& box, CGFloat ga
     CGFloat size = fmaxf(h * 0.055f, 11.0f);
     CGFloat pad = size * 0.7f;
     CGFloat space = size * 0.9f;
-    CGFloat height = size * 2.0f;
-
     NSString* name = nameOn ? [NSString stringWithUTF8String:frame.name.c_str()] : @"";
     NSString* value = healthOn ? [NSString stringWithFormat:@"%.0f / %.0f HP", frame.health, frame.maxHealth] : @"";
+    CGFloat height = size * 2.0f;
     NSFont* font = cera(size, NSFontWeightMedium);
     NSDictionary* attrs = @{NSFontAttributeName: font};
     NSSize nsize = nameOn ? [name sizeWithAttributes:attrs] : NSZeroSize;
@@ -163,14 +162,16 @@ static void drawNameplate(const esp::Frame& frame, const NSRect& box, CGFloat ga
     NSColor* textStroke = white ? [NSColor blackColor] : team;
     NSDictionary* nameAttrs = textAttrs(font, textStroke, [NSColor colorWithSRGBRed:0.949f green:0.933f blue:1.0f alpha:1.0f]);
     NSDictionary* hpAttrs = textAttrs(font, textStroke, [NSColor colorWithSRGBRed:0.902f green:0.882f blue:0.980f alpha:1.0f]);
+    CGFloat row = NSMidY(tag);
     if (nameOn && healthOn) {
-        [name drawAtPoint:NSMakePoint(NSMinX(tag) + pad, NSMidY(tag) - nsize.height / 2) withAttributes:nameAttrs];
-        [value drawAtPoint:NSMakePoint(NSMaxX(tag) - pad - vsize.width, NSMidY(tag) - vsize.height / 2) withAttributes:hpAttrs];
+        [name drawAtPoint:NSMakePoint(NSMinX(tag) + pad, row - nsize.height / 2) withAttributes:nameAttrs];
+        [value drawAtPoint:NSMakePoint(NSMaxX(tag) - pad - vsize.width, row - vsize.height / 2) withAttributes:hpAttrs];
     } else if (nameOn) {
-        [name drawAtPoint:NSMakePoint(NSMidX(tag) - nsize.width / 2, NSMidY(tag) - nsize.height / 2) withAttributes:nameAttrs];
+        [name drawAtPoint:NSMakePoint(NSMidX(tag) - nsize.width / 2, row - nsize.height / 2) withAttributes:nameAttrs];
     } else if (healthOn) {
-        [value drawAtPoint:NSMakePoint(NSMidX(tag) - vsize.width / 2, NSMidY(tag) - vsize.height / 2) withAttributes:hpAttrs];
+        [value drawAtPoint:NSMakePoint(NSMidX(tag) - vsize.width / 2, row - vsize.height / 2) withAttributes:hpAttrs];
     }
+
 }
 
 static void drawHealthBar(const NSRect& box, CGFloat health, CGFloat gap, CGFloat line, NSColor* team, NSColor* stroke) {
@@ -229,7 +230,7 @@ static void drawPlayer(const esp::Frame& frame, CGFloat health, NSRect box) {
         drawHealthBar(box, health, gap, line, team, stroke);
 }
 
-extern "C" void drawFrames(NSRect bounds) {
+extern "C" void drawFrames(NSRect bounds, NSPoint mouse) {
     static std::unordered_map<std::string, CGFloat> healths;
     static auto last = std::chrono::steady_clock::now();
     auto now = std::chrono::steady_clock::now();
@@ -270,7 +271,9 @@ extern "C" void drawFrames(NSRect bounds) {
             [lines lineToPoint:NSMakePoint(bone.second.x * sx, bone.second.y * sy)];
         }
         if (espOn && config::current().boolean("esp", "tracers") && frame.hasTracer) {
-            [lines moveToPoint:NSMakePoint(frame.tracer[0].x * sx, frame.tracer[0].y * sy)];
+            NSPoint start = NSMakePoint(frame.tracer[0].x * sx, frame.tracer[0].y * sy);
+            if (config::current().text("esp", "tracer_origin") == "Mouse") start = mouse;
+            [lines moveToPoint:start];
             [lines lineToPoint:NSMakePoint(frame.tracer[1].x * sx, frame.tracer[1].y * sy)];
         }
         [lines stroke];
