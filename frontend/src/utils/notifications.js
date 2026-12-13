@@ -1,4 +1,3 @@
-// @limnixz
 import { useSyncExternalStore } from "react";
 
 let items = [];

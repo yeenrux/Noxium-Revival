@@ -1,4 +1,3 @@
-// @limnixz
 import { useEffect, useState } from "react";
 
 export function SwapTitle({ category, title }) {

@@ -5,40 +5,226 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { enableClickThrough } from "./utils/clickThrough";
-import { Sidebar, Switcher, Tab, Search, Explorer, Notifications } from "./Components";
+import { Sidebar, Switcher, Tab, Search, Explorer, Notifications, Modal, ManagerWindow } from "./Components";
 import { externalTabs, executorTabs } from "./utils/tabs";
 import { allTabs, initialTabState, isOpenInGroup, tabReducer, visibleOpenIds } from "./utils/tabState";
 import { searchIndex } from "./utils/searchIndex";
-import { bindings, importConfig, readAll, resetAll, send, subscribe } from "./utils/backend";
+import { bindings, importConfig, readAll, resetAll, resetFeatureDefaults, send, subscribe } from "./utils/backend";
+import { getSetting, loadLayout, setPanelState, setSetting } from "./utils/layoutStore";
+import { applyActiveTheme } from "./utils/themeTokens";
+import { topLevelToggleKeys } from "./utils/features";
 import { notify } from "./utils/notifications";
+import { setShift } from "./utils/shiftState";
 import "./App.css";
 
 const same = (a, b) =>
   a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => item === b[index]));
 
+const nextConfigName = (names) => {
+  const taken = new Set(names.map((name) => name.toLowerCase()));
+  if (!taken.has("new config")) return "New Config";
+  let number = 2;
+  while (taken.has(`new config (${number})`)) number += 1;
+  return `New Config (${number})`;
+};
+
+const keyboardKeyNames = {
+  Space: "space",
+  Tab: "tab",
+  Enter: "enter",
+  NumpadEnter: "numpad ↵",
+  NumpadDecimal: "numpad .",
+  NumpadMultiply: "numpad *",
+  NumpadAdd: "numpad +",
+  NumpadSubtract: "numpad -",
+  NumpadDivide: "numpad /",
+  NumpadEqual: "numpad =",
+  NumLock: "num lock",
+  Home: "home",
+  End: "end",
+  PageUp: "page up",
+  PageDown: "page down",
+  Delete: "forward delete",
+  Insert: "insert",
+  CapsLock: "caps lock",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  ArrowUp: "up",
+  ArrowDown: "down",
+  Minus: "-",
+  Equal: "=",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+  Backquote: "`",
+};
+
+const keyboardKeyName = (code) => {
+  if (keyboardKeyNames[code]) return keyboardKeyNames[code];
+  const letter = /^Key([A-Z])$/.exec(code);
+  if (letter) return letter[1].toLowerCase();
+  const digit = /^Digit(\d)$/.exec(code);
+  if (digit) return digit[1];
+  const pad = /^Numpad(\d)$/.exec(code);
+  if (pad) return `numpad ${pad[1]}`;
+  const fn = /^F(\d{1,2})$/.exec(code);
+  if (fn && Number(fn[1]) >= 1 && Number(fn[1]) <= 20) return `f${fn[1]}`;
+  return null;
+};
+
+const matchesKeybind = (binding, event) => {
+  if (typeof binding !== "string" || !binding.trim()) return false;
+  const key = keyboardKeyName(event.code);
+  if (!key) return false;
+  const parts = binding.toLowerCase().split("+").map((part) => part.trim().replace(/^right /, ""));
+  const modifierNames = new Set(["shift", "control", "option", "command"]);
+  const expectedKey = parts.find((part) => !modifierNames.has(part));
+  const expectedModifiers = parts.filter((part) => modifierNames.has(part)).sort();
+  const actualModifiers = [
+    event.shiftKey && "shift",
+    event.ctrlKey && "control",
+    event.altKey && "option",
+    event.metaKey && "command",
+  ].filter(Boolean).sort();
+  return expectedKey === key &&
+    expectedModifiers.length === actualModifiers.length &&
+    expectedModifiers.every((modifier, index) => modifier === actualModifiers[index]);
+};
+
+const savedSettings = {
+  "nav-settings.panelCollision": ["panelCollision", false],
+  "nav-settings.createTabOnClick": ["createTabOnClick", true],
+  "nav-settings.tabCreation": ["tabCreation", "right"],
+  "nav-settings.active config": ["activeConfig", "none"],
+};
+
 function App() {
   const [state, dispatch] = useReducer(tabReducer, initialTabState);
   const [values, setValues] = useState({});
+  const [binds, setBinds] = useState({});
   const [explorerOpen, setExplorerOpen] = useState(false);
+  const [detached, setDetached] = useState([]);
+  const [savePrompt, setSavePrompt] = useState(null);
+  const [resetConfirm, setResetConfirm] = useState(false);
+  const [managerOpen, setManagerOpen] = useState(false);
+  const managerOpenRef = useRef(false);
+  managerOpenRef.current = managerOpen;
+  const detachCounter = useRef(0);
   const [focusRequest, setFocusRequest] = useState(null);
   const configPicker = useRef(null);
+  const configPickerMode = useRef("use");
+  const configPickerHost = useRef(null);
   useEffect(() => {
     if (!focusRequest) return;
     const timer = setTimeout(() => setFocusRequest(null), 2500);
     return () => clearTimeout(timer);
   }, [focusRequest]);
+  useEffect(() => {
+    if (!managerOpen) return;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setManagerOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [managerOpen]);
   const touched = useRef({});
+  const switchConfig = useCallback(async (name) => {
+    if (name === "none") return;
+    try {
+      await importConfig(await invoke("read_saved_config", { name }));
+    } catch (error) {
+      setSetting("activeConfig", "none");
+      setValues((current) => ({ ...current, "nav-settings.active config": "none" }));
+      notify({
+        title: "config switch failed",
+        message: error instanceof Error ? error.message : String(error),
+        error,
+      });
+    }
+  }, []);
   const setValue = useCallback((key, value) => {
+    if (key === "nav-settings.active config") void switchConfig(value);
+    const saved = savedSettings[key];
+    if (saved) setSetting(saved[0], typeof saved[1] === "boolean" ? Boolean(value) : value);
     const binding = bindings[key];
     if (binding) {
       touched.current[key] = Date.now();
       send(binding.feature, binding.field, binding.invert ? !value : value);
     }
     setValues((current) => ({ ...current, [key]: value }));
+  }, [switchConfig]);
+
+  useEffect(() => {
+    loadLayout().then(() => {
+      const stored = Object.fromEntries(Object.entries(savedSettings).map(([key, [name, fallback]]) => [key, getSetting(name, fallback)]));
+      setValues((current) => ({ ...current, ...stored }));
+      const activeTheme = getSetting("activeTheme", "noxium-dark");
+      invoke("load_theme", { identifier: activeTheme })
+        .then((raw) => {
+          try {
+            const theme = JSON.parse(raw.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, ""));
+            const overrides = {};
+            for (const [k, v] of Object.entries(theme.colors ?? {})) overrides[`--color-${k}`] = v;
+            for (const [k, v] of Object.entries(theme.gradients ?? {})) overrides[`--background-image-${k}`] = v;
+            for (const [k, v] of Object.entries(theme.overrides?.colors ?? {})) overrides[`--color-${k}`] = v;
+            for (const [k, v] of Object.entries(theme.overrides?.gradients ?? {})) overrides[`--background-image-${k}`] = v;
+            applyActiveTheme(overrides);
+
+            const bg = theme.components?.background?.background;
+            const stroke = theme.components?.background?.border;
+            document.querySelectorAll("style[data-active-theme-window]").forEach((s) => s.remove());
+            const windowRules = [];
+            const tabRules = [];
+            let ring = "";
+            const asLayer = (value) => (/gradient\(/i.test(value) ? value : `linear-gradient(${value}, ${value})`);
+            const strokeGradient = /gradient\(/i.test(stroke ?? "");
+
+            if (bg) {
+              tabRules.push(`background-image: ${asLayer(bg)} !important;`);
+            }
+
+            if (strokeGradient) {
+              windowRules.push("border-color: transparent !important;");
+              windowRules.push("overflow: visible !important;");
+              ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${stroke}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
+              if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
+            } else {
+              if (stroke) windowRules.push(`border-color: ${stroke} !important;`);
+              if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
+            }
+
+            if (windowRules.length || tabRules.length) {
+              const style = document.createElement("style");
+              style.dataset.activeThemeWindow = "";
+              const windowCss = windowRules.length ? `[data-window][data-window] { ${windowRules.join(" ")} } ${ring}` : "";
+              const tabCss = tabRules.length ? `[data-tab-shell] { ${tabRules.join(" ")} }` : "";
+              style.textContent = `${windowCss} ${tabCss}`;
+              document.head.appendChild(style);
+            }
+          } catch {}
+        })
+        .catch(() => {});
+    });
   }, []);
 
   const applySnapshot = useCallback((data, force = false) => {
     const now = Date.now();
+    setBinds((current) => {
+      let next = current;
+      for (const [group, section] of Object.entries(data ?? {})) {
+        if (!section || typeof section !== "object" || !("toggle" in section)) continue;
+        if (!force && now - (touched.current[`bind.${group}`] ?? 0) < 1000) continue;
+        if (same(section.toggle, current[group])) continue;
+        if (next === current) next = { ...current };
+        next[group] = section.toggle;
+      }
+      return next;
+    });
     setValues((current) => {
       let next = current;
       for (const [key, { feature, field, invert }] of Object.entries(bindings)) {
@@ -53,7 +239,57 @@ function App() {
     });
   }, []);
 
+  const refreshFromApi = useCallback(async (force = false) => {
+    try {
+      applySnapshot(await readAll(), force);
+    } catch (error) {
+      console.error("config sync failed", error);
+    }
+  }, [applySnapshot]);
+
+  const changeBind = useCallback((group, value) => {
+    touched.current[`bind.${group}`] = Date.now();
+    setBinds((current) => ({ ...current, [group]: value }));
+    void send(group, "toggle", value)
+      .then(() => refreshFromApi(true))
+      .catch((error) => console.error("keybind update failed", error));
+  }, [refreshFromApi]);
+
+  const restoreFeatureDefaults = useCallback(async (targets) => {
+    try {
+      applySnapshot(await resetFeatureDefaults(targets), true);
+      touched.current = {};
+      return true;
+    } catch (error) {
+      notify({
+        title: "settings reset failed",
+        message: error instanceof Error ? error.message : String(error),
+        error,
+      });
+      return false;
+    }
+  }, [applySnapshot]);
+
   useEffect(() => subscribe(applySnapshot), [applySnapshot]);
+
+  useEffect(() => {
+    const timers = new Set();
+    const onKeyDown = (event) => {
+      if (event.repeat || event.defaultPrevented) return;
+      if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable='true'], [data-bind-pill]")) return;
+      if (!Object.values(binds).some((binding) => matchesKeybind(binding, event))) return;
+      const timer = window.setTimeout(() => {
+        timers.delete(timer);
+        refreshFromApi(true);
+      }, 75);
+      timers.add(timer);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      timers.forEach(clearTimeout);
+    };
+  }, [binds, refreshFromApi]);
 
   const handleConfigFile = async (event) => {
     const file = event.currentTarget.files?.[0];
@@ -69,8 +305,15 @@ function App() {
     }
 
     try {
-      await importConfig(await file.text());
-      notify({ title: "config imported", message: `${file.name} is now the active config.` });
+      const contents = await file.text();
+      if (configPickerMode.current === "save") {
+        await invoke("check_config", { contents });
+        const stem = file.name.replace(/\.(json|jsonc)$/i, "").trim();
+        const fallback = stem || nextConfigName(await invoke("saved_config_names"));
+        setSavePrompt({ name: fallback, fallback, contents, host: configPickerHost.current });
+        return;
+      }
+      await importConfig(contents);
     } catch (error) {
       notify({
         title: "config import failed",
@@ -80,9 +323,59 @@ function App() {
     }
   };
 
-  const handleAction = useCallback(async (id) => {
+  const confirmRestoreDefaults = async () => {
+    setResetConfirm(false);
+    const active = topLevelToggleKeys().filter((key) => bindings[key] && values[key] === true);
+    active.forEach((key) => setValue(key, false));
+    touched.current = {};
+    try {
+      await resetAll();
+      applySnapshot(await readAll(), true);
+    } catch (error) {
+      notify({
+        title: "settings reset failed",
+        message: error instanceof Error ? error.message : String(error),
+        error,
+      });
+    }
+  };
+
+  const confirmSaveConfig = async () => {
+    if (!savePrompt) return;
+    const name = savePrompt.name.trim() || savePrompt.fallback;
+    const imported = savePrompt.contents;
+    setSavePrompt(null);
+    try {
+      let contents = imported;
+      if (contents === undefined) {
+        try {
+          contents = JSON.stringify(await readAll(), null, 4);
+        } catch {
+          contents = await invoke("read_external_config");
+        }
+      }
+      await invoke("save_config", { name, contents });
+      window.dispatchEvent(new Event("noxium-saved-configs"));
+    } catch (error) {
+      notify({
+        title: "config save failed",
+        message: error instanceof Error ? error.message : String(error),
+        error,
+      });
+    }
+  };
+
+  const handleAction = useCallback(async (id, host) => {
     if (id === "testNotification") {
       notify({ title: "test notification", message: "this is what a notification looks like" });
+      return;
+    }
+    if (id === "testErrorNotification") {
+      notify({
+        title: "test error notification",
+        message: "this is what an error notification looks like",
+        error: new Error("this is a test error"),
+      });
       return;
     }
     if (id === "showConfig") {
@@ -97,24 +390,49 @@ function App() {
       }
       return;
     }
-    if (id === "importConfig") {
+    if (id === "saveConfig") {
+      try {
+        const fallback = nextConfigName(await invoke("saved_config_names"));
+        setSavePrompt({ name: fallback, fallback, host });
+      } catch (error) {
+        notify({
+          title: "config save failed",
+          message: error instanceof Error ? error.message : String(error),
+          error,
+        });
+      }
+      return;
+    }
+    if (id === "openNoxFolder") {
+      try {
+        await openPath(await invoke("noxium_directory"));
+      } catch (error) {
+        notify({
+          title: "could not open noxium folder",
+          message: error instanceof Error ? error.message : String(error),
+          error,
+        });
+      }
+      return;
+    }
+    if (id === "openManager") {
+      setManagerOpen(true);
+      return;
+    }
+    if (id === "importConfig" || id === "importSaveConfig") {
+      configPickerMode.current = id === "importSaveConfig" ? "save" : "use";
+      configPickerHost.current = host;
       configPicker.current?.click();
       return;
     }
-    if (id !== "resetSettings") return;
-    touched.current = {};
-    try {
-      await resetAll();
-      applySnapshot(await readAll(), true);
-      notify({ title: "settings restored", message: "All settings are back to their defaults." });
-    } catch (error) {
-      notify({
-        title: "settings reset failed",
-        message: error instanceof Error ? error.message : String(error),
-        error,
-      });
+    if (id === "disableAll") {
+      const active = topLevelToggleKeys().filter((key) => bindings[key] && values[key] === true);
+      active.forEach((key) => setValue(key, false));
+      return;
     }
-  }, [applySnapshot]);
+    if (id !== "resetSettings") return;
+    setResetConfirm(true);
+  }, [applySnapshot, setValue, values]);
   const registry = useRef(new Map());
   const panelCloseRequest = useRef(null);
   const registerPanelCloseRequest = useCallback((handler) => {
@@ -129,10 +447,61 @@ function App() {
     [state.mode],
   );
 
+  const detachedOpenIds = useMemo(
+    () => detached.filter((panel) => panel.open && panel.mode === state.mode).flatMap((panel) => panel.tabIds),
+    [detached, state.mode],
+  );
+  const detachTab = (tabId, point, grab) => {
+    const id = `detached-${++detachCounter.current}`;
+    setPanelState(id, { x: point.x, y: point.y });
+    setDetached((list) => [...list, { id, mode: state.mode, tabIds: [tabId], activeId: tabId, open: true, adopt: grab }]);
+  };
+  const removeDetachedTab = (panelId, tabId) => {
+    setDetached((list) => list.map((panel) => {
+      if (panel.id !== panelId) return panel;
+      const tabIds = panel.tabIds.filter((id) => id !== tabId);
+      return {
+        ...panel,
+        tabIds,
+        activeId: panel.activeId === tabId ? tabIds[tabIds.length - 1] ?? null : panel.activeId,
+        open: tabIds.length > 0,
+      };
+    }));
+  };
+  const removeDetachedTabById = (tabId) => {
+    const owner = detached.find((panel) => panel.open && panel.tabIds.includes(tabId));
+    if (owner) removeDetachedTab(owner.id, tabId);
+  };
+  const moveTab = (tabId, targetId) => {
+    if (targetId === "tab") {
+      dispatch({ type: "toggleMulti", id: tabId });
+      return;
+    }
+    setDetached((list) => list.map((panel) =>
+      panel.id === targetId && !panel.tabIds.includes(tabId)
+        ? { ...panel, tabIds: [...panel.tabIds, tabId], activeId: tabId }
+        : panel,
+    ));
+  };
+  useEffect(() => {
+    if (!detached.some((panel) => panel.adopt)) return;
+    const timer = setTimeout(() => setDetached((list) => list.map((panel) => panel.adopt ? { ...panel, adopt: null } : panel)), 150);
+    return () => clearTimeout(timer);
+  }, [detached]);
+  useEffect(() => {
+    if (!detached.some((panel) => !panel.open)) return;
+    const timer = setTimeout(() => setDetached((list) => list.filter((panel) => panel.open)), 400);
+    return () => clearTimeout(timer);
+  }, [detached]);
+
   const selectTab = (id) => {
     if (id === "nav-explorer") {
       setExplorerOpen((open) => !open);
       dispatch({ type: "closeSearch" });
+      return;
+    }
+    if (detachedOpenIds.includes(id)) {
+      removeDetachedTabById(id);
       return;
     }
     dispatch({ type: id === "nav-search" ? "toggleSearch" : "select", id });
@@ -141,20 +510,43 @@ function App() {
     if (entry.featureId) {
       setFocusRequest({ tabId: entry.tabId, featureId: entry.featureId, parentId: entry.parentId, nonce: Date.now() });
     }
+    if (detachedOpenIds.includes(entry.tabId)) {
+      dispatch({ type: "closeSearch" });
+      return;
+    }
     selectTab(entry.tabId);
   };
-  const selectOnlyTab = (id) => dispatch({ type: "selectOnly", id });
+  const selectOnlyTab = (id) => {
+    if (detachedOpenIds.includes(id)) {
+      removeDetachedTabById(id);
+      return;
+    }
+    dispatch({ type: "selectOnly", id });
+  };
   const activatePanelTab = (id) => dispatch({ type: "activate", id });
   const closePanelTab = (id) => dispatch({ type: "close", id });
   const closeAllTabs = () => dispatch({ type: "closeAll" });
   const changeMode = (mode) => dispatch({ type: "changeMode", mode });
   const toggleMultiTab = (id) => {
+    if (detachedOpenIds.includes(id)) {
+      removeDetachedTabById(id);
+      return;
+    }
     if (panelCloseRequest.current && isOpenInGroup(state, id)) {
       panelCloseRequest.current(id);
       return;
     }
     dispatch({ type: "toggleMulti", id });
   };
+
+  const createTabOnClick = values["nav-settings.createTabOnClick"] ?? true;
+  const tabCreationClick = values["nav-settings.tabCreation"] === "left" ? "left" : "right";
+  const handleSidebarClick = (id) => {
+    const standalone = allTabs.find((tab) => tab.id === id)?.standalone;
+    if (createTabOnClick && tabCreationClick === "left" && !standalone) toggleMultiTab(id);
+    else selectTab(id);
+  };
+  const handleSidebarContext = createTabOnClick ? (tabCreationClick === "right" ? toggleMultiTab : selectTab) : undefined;
 
   const openedTabIds = visibleOpenIds(state);
   const activeTabIsVisible = activeTab && (activeTab.category === state.mode || activeTab.category === "global");
@@ -169,6 +561,7 @@ function App() {
     const stopRects = enableClickThrough();
     let cursor = "default";
     let hovered = null;
+    let lastTarget = null;
     let stopHover = null;
     let stopOutside = null;
     let stopped = false;
@@ -178,13 +571,19 @@ function App() {
       invoke("set_pointer", { cursor: next }).catch((error) => console.error("cursor update failed", error));
     };
     const syncCursorAt = (target) => {
+      lastTarget = target;
+      const forced = document.documentElement.dataset.cursor;
+      if (forced) {
+        setCursor(forced);
+        return;
+      }
       const solid = target instanceof Element ? target.closest("[data-solid]") : null;
       if (!solid) {
         setCursor("default");
         return;
       }
       const style = getComputedStyle(target).cursor;
-      setCursor(style.includes("resize") ? "resize" : style);
+      setCursor(style === "ew-resize" || style === "col-resize" ? "ew-resize" : style.includes("resize") ? "resize" : style);
     };
     const setHovered = (next, x, y) => {
       if (next === hovered) return;
@@ -215,6 +614,9 @@ function App() {
       const target = event.target instanceof Element ? event.target : null;
       syncCursorAt(target);
     };
+    const syncForcedCursor = () => {
+      syncCursorAt(hovered ?? lastTarget);
+    };
     const resetCursor = () => {
       setCursor("default");
     };
@@ -241,6 +643,7 @@ function App() {
     document.addEventListener("focusout", syncTextInput);
     document.addEventListener("pointermove", syncCursor, true);
     document.addEventListener("pointerover", syncCursor, true);
+    document.addEventListener("noxium-cursor", syncForcedCursor);
     document.addEventListener("pointerdown", captureMouse, true);
     document.addEventListener("pointerup", releaseMouse, true);
     document.addEventListener("pointercancel", releaseMouse, true);
@@ -256,6 +659,8 @@ function App() {
       document.removeEventListener("focusout", syncTextInput);
       document.removeEventListener("pointermove", syncCursor, true);
       document.removeEventListener("pointerover", syncCursor, true);
+      document.removeEventListener("noxium-cursor", syncForcedCursor);
+      delete document.documentElement.dataset.cursor;
       document.removeEventListener("pointerdown", captureMouse, true);
       document.removeEventListener("pointerup", releaseMouse, true);
       document.removeEventListener("pointercancel", releaseMouse, true);
@@ -271,12 +676,14 @@ function App() {
     let unlistenAlt;
     let unlistenOutside;
     let unlistenClick;
+    let unlistenShift;
     let previousPress = 0;
     listen("noxium-left-alt", () => {
       const now = performance.now();
       if (now - previousPress <= 400) {
         previousPress = 0;
-        dispatch({ type: "toggleSearch" });
+        if (managerOpenRef.current) setManagerOpen(false);
+        else dispatch({ type: "toggleSearch" });
       } else {
         previousPress = now;
       }
@@ -297,36 +704,52 @@ function App() {
       if (stopped) stop();
       else unlistenClick = stop;
     });
+    listen("noxium-shift", ({ payload }) => setShift(Boolean(payload))).then((stop) => {
+      if (stopped) stop();
+      else unlistenShift = stop;
+    });
     return () => {
       stopped = true;
       unlistenAlt?.();
       unlistenOutside?.();
       unlistenClick?.();
+      unlistenShift?.();
+      setShift(false);
     };
   }, []);
 
   return (
     <main className="flex flex-col w-dvw h-dvh" onContextMenu={(event) => event.preventDefault()}>
-      <div className="flex flex-1 min-h-0 items-center pl-4">
+      <div
+        className="manager-hide flex flex-1 min-h-0 items-center pl-4"
+        data-hidden={managerOpen}
+        inert={managerOpen}
+        style={{ "--hide-x": "-1.5rem", "--hide-origin": "left center" }}
+      >
         <Sidebar
           registry={registry.current}
           value={state.activeId}
-          onChange={selectTab}
-          onContextTab={toggleMultiTab}
+          onChange={handleSidebarClick}
+          onContextTab={handleSidebarContext}
           onCommandTab={selectOnlyTab}
-          selectedIds={explorerOpen ? [...openedTabIds, "nav-explorer"] : openedTabIds}
+          selectedIds={explorerOpen ? [...openedTabIds, ...detachedOpenIds, "nav-explorer"] : [...openedTabIds, ...detachedOpenIds]}
           tabs={state.mode === "executor" ? executorTabs : externalTabs}
         />
       </div>
-      <div className="flex justify-center w-full h-fit py-4">
-        <Switcher registry={registry.current} value={state.mode} onChange={changeMode} disabledOptions={["executor"]} />
+      <div
+        className="manager-hide flex justify-center w-full h-fit py-4"
+        data-hidden={managerOpen}
+        inert={managerOpen}
+        style={{ "--hide-y": "1rem", "--hide-origin": "center bottom", "--hide-delay": "60ms" }}
+      >
+        <Switcher registry={registry.current} value={state.mode} onChange={changeMode} />
       </div>
       <Tab
         registry={registry.current}
         onRegisterCloseTab={registerPanelCloseRequest}
         onCloseTabStart={closePanelTab}
         mode={state.mode}
-        open={Boolean(activeTab) && !searchOpen}
+        open={Boolean(activeTab) && !searchOpen && !managerOpen}
         category={activeCategory}
         title={activeTab?.tooltip?.toLowerCase()}
         onClose={closeAllTabs}
@@ -337,8 +760,43 @@ function App() {
         onValueChange={setValue}
         onAction={handleAction}
         focus={focusRequest}
+        binds={binds}
+        onBind={changeBind}
+        onRestoreDefaults={restoreFeatureDefaults}
+        onDetachTab={detachTab}
+        onMoveTab={moveTab}
       />
-      <Explorer registry={registry.current} open={explorerOpen} onClose={() => setExplorerOpen(false)} />
+      {detached.filter((panel) => panel.mode === state.mode).map((panel) => {
+        const panelTabs = panel.tabIds.map((id) => allTabs.find((tab) => tab.id === id)).filter(Boolean);
+        const panelActive = panelTabs.find((tab) => tab.id === panel.activeId) ?? panelTabs[panelTabs.length - 1] ?? null;
+        return (
+          <Tab
+            key={panel.id}
+            panelId={panel.id}
+            adoptDrag={panel.adopt}
+            registry={registry.current}
+            open={panel.open && !managerOpen}
+            mode={panel.mode}
+            category={panelActive?.category ?? panel.mode}
+            title={panelActive?.tooltip?.toLowerCase()}
+            tabs={panelTabs}
+            activeId={panelActive?.id}
+            onSelectTab={(id) => setDetached((list) => list.map((item) => item.id === panel.id ? { ...item, activeId: id } : item))}
+            onCloseTabStart={(id) => removeDetachedTab(panel.id, id)}
+            onClose={() => setDetached((list) => list.map((item) => item.id === panel.id ? { ...item, open: false } : item))}
+            onDetachTab={detachTab}
+            onMoveTab={moveTab}
+            values={values}
+            onValueChange={setValue}
+            onAction={handleAction}
+            focus={focusRequest}
+            binds={binds}
+            onBind={changeBind}
+            onRestoreDefaults={restoreFeatureDefaults}
+          />
+        );
+      })}
+      <Explorer registry={registry.current} open={explorerOpen && !managerOpen} onClose={() => setExplorerOpen(false)} />
       <input
         ref={configPicker}
         type="file"
@@ -347,11 +805,51 @@ function App() {
         onChange={handleConfigFile}
       />
       <Search
-        open={searchOpen}
+        open={searchOpen && !managerOpen}
         items={searchItems}
         onSelect={goToSearchEntry}
         onDismiss={() => dispatch({ type: "closeSearch" })}
       />
+      <Modal
+        open={Boolean(savePrompt)}
+        host={savePrompt?.host}
+        title="save config"
+        description="name this config"
+        onClose={() => setSavePrompt(null)}
+        actions={[
+          { label: "Cancel", variant: "secondary", onClick: () => setSavePrompt(null) },
+          { label: "Save", onClick: confirmSaveConfig },
+        ]}
+      >
+        <input
+          data-autofocus
+          value={savePrompt?.name ?? ""}
+          placeholder={savePrompt?.fallback}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(event) => {
+            const name = event.target.value;
+            setSavePrompt((current) => (current ? { ...current, name } : current));
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            confirmSaveConfig();
+          }}
+          className="h-7 w-full min-w-0 rounded-md border-2 border-stroke bg-toolbar px-2.5 text-xs text-text-white caret-text-white outline-none placeholder:text-text-white/40"
+        />
+      </Modal>
+      <Modal
+        open={resetConfirm}
+        title="restore defaults"
+        description="are you sure you want to restore config defaults?"
+        onClose={() => setResetConfirm(false)}
+        actions={[
+          { label: "cancel", variant: "secondary", onClick: () => setResetConfirm(false) },
+          { label: "restore", onClick: confirmRestoreDefaults },
+        ]}
+      />
+      <ManagerWindow open={managerOpen} onClose={() => setManagerOpen(false)} />
       <Notifications />
     </main>
   );

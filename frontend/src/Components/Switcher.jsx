@@ -1,17 +1,16 @@
-// @limnixz
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { IconChevronDown } from "@tabler/icons-react";
 import { useFixedPanel } from "../utils/usePanel";
 
 const defaultOptions = ["external", "executor"];
 
-export function Switcher({ options = defaultOptions, disabledOptions = [], value, onChange, registry }) {
+export function Switcher({ options = defaultOptions, disabledOptions = ["executor"], value, onChange, registry }) {
   const [innerValue, setInnerValue] = useState(options[0]);
   const currentValue = value ?? innerValue;
 
   const containerRef = useRef(null);
+  const openSizeRef = useRef(null);
   const toggleHideTimer = useRef(null);
-  useFixedPanel(registry, "switcher", containerRef);
   const optionRefs = useRef({});
   const isFirstRender = useRef(true);
 
@@ -24,6 +23,31 @@ export function Switcher({ options = defaultOptions, disabledOptions = [], value
   const [showToggle, setShowToggle] = useState(false);
   const [toggleHasShown, setToggleHasShown] = useState(false);
 
+  const settledOpenRef = useRef(true);
+  settledOpenRef.current = switcherVisible && !panelAnimating;
+
+  useFixedPanel(registry, "switcher", containerRef, {
+    active: switcherVisible,
+    getRect: () => {
+      const container = containerRef.current;
+      if (!container) return { x: 0, y: 0, width: 0, height: 0 };
+      if (settledOpenRef.current) {
+        const { x, y, width, height } = container.getBoundingClientRect();
+        openSizeRef.current = { width, height };
+        return { x, y, width, height };
+      }
+      const parentRect = container.parentElement.getBoundingClientRect();
+      const width = openSizeRef.current?.width ?? container.offsetWidth;
+      const height = openSizeRef.current?.height ?? container.offsetHeight;
+      return {
+        x: parentRect.left + parentRect.width / 2 - width / 2,
+        y: parentRect.bottom - height,
+        width,
+        height,
+      };
+    },
+  });
+
   useEffect(() => () => clearTimeout(toggleHideTimer.current), []);
 
   useLayoutEffect(() => {
@@ -32,6 +56,9 @@ export function Switcher({ options = defaultOptions, disabledOptions = [], value
     if (!element || !container) return;
 
     const measurePill = () => {
+      if (settledOpenRef.current) {
+        openSizeRef.current = { width: container.offsetWidth, height: container.offsetHeight };
+      }
       setPillBox({
         left: element.offsetLeft,
         top: element.offsetTop,
@@ -72,7 +99,9 @@ export function Switcher({ options = defaultOptions, disabledOptions = [], value
     const nextVisible = !switcherVisible;
     const container = containerRef.current;
     if (!nextVisible && container) {
-      container.style.setProperty("--switcher-width", `${container.getBoundingClientRect().width}px`);
+      const rect = container.getBoundingClientRect();
+      openSizeRef.current = { width: rect.width, height: rect.height };
+      container.style.setProperty("--switcher-width", `${rect.width}px`);
     } else if (nextVisible && container) {
       const bottomGap = window.innerHeight - container.getBoundingClientRect().bottom;
       container.style.setProperty("--switcher-rise-distance", `${Math.max(0, bottomGap)}px`);
@@ -103,11 +132,9 @@ export function Switcher({ options = defaultOptions, disabledOptions = [], value
       <button
         data-solid
         type="button"
-        aria-label={switcherVisible ? "Hide mode switcher" : "Show mode switcher"}
-        aria-expanded={switcherVisible}
         onClick={toggleSwitcher}
         tabIndex={switcherVisible && !showToggle ? -1 : 0}
-        className={`switcher-toggle absolute bottom-full left-1/2 mb-2 flex items-center justify-center rounded-full border-2 border-stroke bg-toolbar px-[0.75rem] py-[0.3125rem] text-text-white shadow-[0_2px_8px_1px_rgba(0,0,0,0.27)] cursor-pointer ${
+        className={`switcher-toggle absolute bottom-full left-1/2 mb-2 flex items-center justify-center rounded-full border-2 border-stroke bg-toolbar px-3 py-1.25 text-text-white shadow-[0_2px_8px_1px_rgba(0,0,0,0.27)] cursor-pointer ${
           showToggle || !switcherVisible
             ? "switcher-toggle-in pointer-events-auto"
             : toggleHasShown
@@ -124,7 +151,6 @@ export function Switcher({ options = defaultOptions, disabledOptions = [], value
       <div
         ref={containerRef}
         data-solid={switcherInteractive ? "" : undefined}
-        aria-hidden={!switcherVisible}
         inert={!switcherVisible}
         onAnimationEnd={finishPanelAnimation}
         className={`relative flex flex-nowrap max-w-full h-fit items-center justify-center gap-2 rounded-full border-2 border-stroke bg-toolbar px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)] overflow-hidden ${

@@ -1,4 +1,3 @@
-// @limnixz
 import { useEffect, useState } from "react";
 import { listPlayers } from "./backend";
 

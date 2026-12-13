@@ -1,0 +1,670 @@
+/* @limnixz */
+/* Keyframes exported from Frame by @limnixz on discord */
+.edit-controls {
+    --shift: 4.75rem;
+    --edit-open: 320ms;
+    --edit-close: 420ms;
+    --edit-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --edit-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    --liquid-curve: cubic-bezier(0.25, 1.25, 0.5, 1);
+    position: absolute;
+    bottom: 0.875rem;
+    left: 0.875rem;
+    z-index: 10;
+    width: 9.5rem;
+    height: 1.75rem;
+    pointer-events: none;
+}
+
+.edit-btn {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 1.75rem;
+    padding: 0;
+    overflow: hidden;
+    pointer-events: auto;
+    transform-origin: center;
+    will-change: width, transform, border-radius, filter;
+}
+
+.edit-btn > span {
+    position: static;
+}
+
+.edit-button-content {
+    display: grid;
+    grid-template-columns: 1rem max-content;
+    align-items: center;
+    column-gap: 0.5rem;
+}
+
+.edit-icon-stack {
+    position: relative;
+    display: grid;
+    width: 1rem;
+    height: 1rem;
+    flex: none;
+    place-items: center;
+    grid-column: 1;
+    grid-row: 1;
+}
+
+.edit-primary {
+    z-index: 1;
+    width: 4.25rem;
+}
+
+.edit-secondary {
+    z-index: 0;
+    width: 4.75rem;
+    translate: 0 0;
+    background-image: var(--background-image-toolbar);
+    color: var(--color-text-white);
+    border-color: var(--color-stroke);
+}
+
+.edit-icon {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: grid;
+    width: 1rem;
+    height: 1rem;
+    place-items: center;
+    translate: -50% -50%;
+}
+
+.edit-icon svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.edit-icon-to,
+.edit-icon-cancel {
+    opacity: 0;
+}
+
+.edit-text {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 0.625rem;
+    line-height: 1;
+    white-space: nowrap;
+    opacity: 0;
+}
+
+.edit-controls[data-phase="idle"] .edit-text-from {
+    opacity: 1;
+}
+
+.edit-controls[data-phase="idle"] .edit-secondary {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.edit-controls[data-phase="open"] .edit-primary {
+    width: 4.25rem;
+}
+
+.edit-controls[data-phase="open"] .edit-secondary {
+    translate: var(--shift) 0;
+}
+
+.edit-controls[data-phase="open"] .edit-icon-from {
+    opacity: 0;
+}
+
+.edit-controls[data-phase="open"] .edit-icon-to,
+.edit-controls[data-phase="open"] .edit-icon-cancel,
+.edit-controls[data-phase="open"] .edit-text-to,
+.edit-controls[data-phase="open"] .edit-text-cancel {
+    opacity: 1;
+}
+
+.edit-controls[data-phase="opening"] > .edit-btn,
+.edit-controls[data-phase="closing"] > .edit-btn {
+    pointer-events: none;
+}
+
+.edit-controls[data-phase="opening"] .edit-secondary,
+.edit-controls[data-phase="closing"] .edit-secondary {
+    visibility: visible;
+}
+
+.edit-controls[data-phase="opening"] {
+    animation: edit-open-goo var(--edit-open) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.edit-controls[data-phase="opening"] .edit-primary {
+    animation:
+        edit-open-primary-width var(--edit-open) var(--liquid-curve) both,
+        edit-open-primary-radius var(--edit-open) var(--edit-out) both,
+        edit-open-primary-scale var(--edit-open) var(--liquid-curve) both,
+        edit-open-primary-blur var(--edit-open) var(--edit-out) both;
+}
+
+.edit-controls[data-phase="opening"] .edit-secondary {
+    animation:
+        edit-open-secondary-width var(--edit-open) var(--liquid-curve) both,
+        edit-open-secondary-radius var(--edit-open) var(--edit-out) both,
+        edit-open-secondary-scale var(--edit-open) var(--liquid-curve) both,
+        edit-open-secondary-blur var(--edit-open) var(--edit-out) both,
+        edit-open-secondary-slide var(--edit-open) var(--liquid-curve) both;
+}
+
+.edit-controls[data-phase="opening"] .edit-icon-from {
+    animation: edit-open-pencil var(--edit-open) var(--edit-out) both;
+}
+
+.edit-controls[data-phase="opening"] .edit-icon-to {
+    animation: edit-icon-in calc(var(--edit-open) * 0.45) var(--edit-out) calc(var(--edit-open) * 0.55) both;
+}
+
+.edit-controls[data-phase="opening"] .edit-icon-cancel {
+    animation: edit-icon-in calc(var(--edit-open) * 0.4) var(--edit-out) calc(var(--edit-open) * 0.6) both;
+}
+
+.edit-controls[data-phase="opening"] .edit-text-from {
+    animation: edit-label-out calc(var(--edit-open) * 0.25) var(--edit-out) both;
+}
+
+.edit-controls[data-phase="opening"] .edit-text-to {
+    animation: edit-label-in calc(var(--edit-open) * 0.45) var(--edit-out) calc(var(--edit-open) * 0.55) both;
+}
+
+.edit-controls[data-phase="opening"] .edit-secondary .edit-icon-to,
+.edit-controls[data-phase="opening"] .edit-secondary .edit-icon-cancel,
+.edit-controls[data-phase="opening"] .edit-secondary .edit-text-cancel {
+    animation-delay: calc(var(--edit-open) * 0.6);
+    animation-duration: calc(var(--edit-open) * 0.4);
+}
+
+.edit-controls[data-phase="closing"] {
+    animation: edit-close-goo var(--edit-close) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.edit-controls[data-phase="closing"] .edit-primary {
+    animation:
+        edit-close-primary-width var(--edit-close) var(--liquid-curve) both,
+        edit-close-primary-radius var(--edit-close) var(--edit-out) both,
+        edit-close-primary-scale var(--edit-close) var(--liquid-curve) both,
+        edit-close-primary-blur var(--edit-close) var(--edit-out) both;
+}
+
+.edit-controls[data-phase="closing"] .edit-secondary {
+    animation:
+        edit-close-secondary-width var(--edit-close) var(--liquid-curve) both,
+        edit-close-secondary-radius var(--edit-close) var(--edit-out) both,
+        edit-close-secondary-scale var(--edit-close) var(--liquid-curve) both,
+        edit-close-secondary-blur var(--edit-close) var(--edit-out) both,
+        edit-close-secondary-slide var(--edit-close) var(--liquid-curve) both,
+        edit-close-secondary-fade var(--edit-close) var(--edit-in-out) both;
+}
+
+.edit-controls[data-phase="closing"] .edit-icon-cancel,
+.edit-controls[data-phase="closing"] .edit-text-cancel {
+    animation: edit-close-label var(--edit-close) var(--edit-in-out) both;
+}
+
+.edit-controls[data-phase="closing"] .edit-icon-to,
+.edit-controls[data-phase="closing"] .edit-text-to {
+    animation: edit-close-done-label-out calc(var(--edit-close) * 0.25) var(--edit-out) both;
+}
+
+.edit-controls[data-phase="closing"] .edit-text-from {
+    animation: edit-close-edit-label-in calc(var(--edit-close) * 0.45) var(--edit-out) calc(var(--edit-close) * 0.55) both;
+}
+
+.edit-controls[data-phase="closing"] .edit-icon-from {
+    animation: edit-close-pencil calc(var(--edit-close) * 0.45) var(--edit-out) calc(var(--edit-close) * 0.55) both;
+}
+
+@keyframes edit-open-goo {
+    0%,
+    86% {
+        filter: url(#edit-goo);
+    }
+    87%,
+    100% {
+        filter: none;
+    }
+}
+
+@keyframes edit-open-primary-width {
+    0% {
+        width: 4.25rem;
+    }
+    35% {
+        width: 1.75rem;
+    }
+    100% {
+        width: 4.25rem;
+    }
+}
+
+@keyframes edit-open-secondary-width {
+    0%,
+    35% {
+        width: 1.75rem;
+    }
+    100% {
+        width: 4.75rem;
+    }
+}
+
+@keyframes edit-open-primary-radius {
+    0% {
+        border-radius: 0.5625rem;
+    }
+    25%,
+    50% {
+        border-radius: 1rem;
+    }
+    100% {
+        border-radius: 0.5625rem;
+    }
+}
+
+@keyframes edit-open-secondary-radius {
+    0%,
+    50% {
+        border-radius: 1rem;
+    }
+    100% {
+        border-radius: 0.5625rem;
+    }
+}
+
+@keyframes edit-open-primary-scale {
+    0% {
+        scale: 1 1;
+    }
+    25% {
+        scale: 0.82 1.15;
+    }
+    50% {
+        scale: 0.95 1.05;
+    }
+    100% {
+        scale: 1 1;
+    }
+}
+
+@keyframes edit-open-secondary-scale {
+    0%,
+    20% {
+        scale: 0.82 1.15;
+    }
+    45% {
+        scale: 1.18 0.92;
+    }
+    100% {
+        scale: 1 1;
+    }
+}
+
+@keyframes edit-open-primary-blur {
+    0%,
+    100% {
+        filter: blur(0);
+    }
+    25%,
+    55% {
+        filter: blur(2.5px);
+    }
+}
+
+@keyframes edit-open-secondary-blur {
+    0%,
+    100% {
+        filter: blur(0);
+    }
+    25%,
+    55% {
+        filter: blur(2.5px);
+    }
+}
+
+@keyframes edit-open-secondary-slide {
+    0%,
+    15% {
+        translate: 0 0;
+    }
+    100% {
+        translate: var(--shift) 0;
+    }
+}
+
+@keyframes edit-open-pencil {
+    0% {
+        opacity: 1;
+        scale: 1;
+        filter: blur(0);
+    }
+    30% {
+        opacity: 0;
+        scale: 0.8;
+        filter: blur(3px);
+    }
+    100% {
+        opacity: 0;
+    }
+}
+
+@keyframes edit-label-in {
+    from {
+        opacity: 0;
+        scale: 1.15;
+        filter: blur(4px);
+    }
+    to {
+        opacity: 1;
+        scale: 1;
+        filter: blur(0);
+    }
+}
+
+@keyframes edit-label-out {
+    from {
+        opacity: 1;
+        scale: 1;
+        filter: blur(0);
+    }
+    to {
+        opacity: 0;
+        scale: 0.85;
+        filter: blur(3px);
+    }
+}
+
+@keyframes edit-icon-in {
+    from {
+        opacity: 0;
+        scale: 0.75;
+        filter: blur(3px);
+    }
+    to {
+        opacity: 1;
+        scale: 1;
+        filter: blur(0);
+    }
+}
+
+@keyframes edit-close-goo {
+    0%,
+    86% {
+        filter: url(#edit-goo-close);
+    }
+    87%,
+    100% {
+        filter: none;
+    }
+}
+
+@keyframes edit-close-primary-width {
+    0% {
+        width: 4.25rem;
+    }
+    35% {
+        width: 1.75rem;
+    }
+    100% {
+        width: 4.25rem;
+    }
+}
+
+@keyframes edit-close-secondary-width {
+    0% {
+        width: 4.75rem;
+    }
+    65%,
+    100% {
+        width: 1.75rem;
+    }
+}
+
+@keyframes edit-close-primary-radius {
+    0% {
+        border-radius: 0.5625rem;
+    }
+    25%,
+    50% {
+        border-radius: 1rem;
+    }
+    100% {
+        border-radius: 0.5625rem;
+    }
+}
+
+@keyframes edit-close-secondary-radius {
+    0% {
+        border-radius: 0.5625rem;
+    }
+    50%,
+    100% {
+        border-radius: 1rem;
+    }
+}
+
+@keyframes edit-close-primary-scale {
+    0% {
+        scale: 1 1;
+    }
+    35% {
+        scale: 1.12 0.92;
+    }
+    65% {
+        scale: 0.95 1.05;
+    }
+    100% {
+        scale: 1 1;
+    }
+}
+
+@keyframes edit-close-secondary-scale {
+    0% {
+        scale: 1 1;
+    }
+    20% {
+        scale: 0.92 1.08;
+    }
+    55% {
+        scale: 1.08 0.95;
+    }
+    100% {
+        scale: 1 1;
+    }
+}
+
+@keyframes edit-close-primary-blur {
+    0%,
+    100% {
+        filter: blur(0);
+    }
+    25%,
+    55% {
+        filter: blur(2.5px);
+    }
+}
+
+@keyframes edit-close-secondary-blur {
+    0%,
+    100% {
+        filter: blur(0);
+    }
+    25%,
+    55% {
+        filter: blur(2.5px);
+    }
+}
+
+@keyframes edit-close-secondary-slide {
+    0% {
+        translate: var(--shift) 0;
+    }
+    85%,
+    100% {
+        translate: 0 0;
+    }
+}
+
+@keyframes edit-close-secondary-fade {
+    0%,
+    78% {
+        opacity: 1;
+    }
+    92%,
+    100% {
+        opacity: 0;
+    }
+}
+
+@keyframes edit-close-label {
+    0%,
+    35% {
+        opacity: 1;
+        scale: 1;
+        filter: blur(0);
+    }
+    65%,
+    100% {
+        opacity: 0;
+        scale: 0.85;
+        filter: blur(3px);
+    }
+}
+
+@keyframes edit-close-done-label-out {
+    from {
+        opacity: 1;
+        scale: 1;
+        filter: blur(0);
+    }
+    to {
+        opacity: 0;
+        scale: 0.85;
+        filter: blur(3px);
+    }
+}
+
+@keyframes edit-close-edit-label-in {
+    from {
+        opacity: 0;
+        scale: 1.15;
+        filter: blur(4px);
+    }
+    to {
+        opacity: 1;
+        scale: 1;
+        filter: blur(0);
+    }
+}
+
+@keyframes edit-close-pencil {
+    from {
+        opacity: 0;
+        scale: 0.8;
+        filter: blur(3px);
+    }
+    to {
+        opacity: 1;
+        scale: 1;
+        filter: blur(0);
+    }
+}
+
+@keyframes edit-stroke-in {
+    from {
+        outline-color: transparent;
+        outline-offset: 7px;
+    }
+}
+
+@keyframes edit-stroke-out {
+    to {
+        outline-color: transparent;
+        outline-offset: 7px;
+    }
+}
+
+.edit-stroke-in {
+    animation: edit-stroke-in 420ms var(--ease-slow) backwards;
+}
+
+.edit-stroke-out {
+    animation: edit-stroke-out 320ms var(--ease-slow) forwards;
+}
+
+@keyframes bind-pop-in {
+    from {
+        opacity: 0;
+        scale: 0.85;
+        filter: blur(4px);
+    }
+}
+
+@keyframes bind-pop-out {
+    to {
+        opacity: 0;
+        scale: 0.85;
+        filter: blur(4px);
+    }
+}
+
+.bind-in {
+    animation: bind-pop-in 320ms var(--ease-slow) backwards;
+}
+
+.bind-out {
+    animation: bind-pop-out 260ms var(--ease-slow) forwards;
+}
+
+@keyframes note-rows-in {
+    from {
+        grid-template-rows: 0fr;
+    }
+}
+
+@keyframes note-rows-out {
+    to {
+        grid-template-rows: 0fr;
+    }
+}
+
+@keyframes note-fade-in {
+    from {
+        opacity: 0;
+        filter: blur(4px);
+    }
+}
+
+@keyframes note-fade-out {
+    to {
+        opacity: 0;
+        filter: blur(4px);
+    }
+}
+
+.note-in {
+    animation: note-rows-in 320ms var(--ease-slow) backwards;
+}
+
+.note-in > * {
+    animation: note-fade-in 280ms var(--ease-slow) backwards;
+}
+
+.note-out {
+    animation: note-rows-out 300ms var(--ease-slow) forwards;
+}
+
+.note-out > * {
+    animation: note-fade-out 240ms var(--ease-slow) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .edit-controls {
+        --edit-open: 1ms;
+        --edit-close: 1ms;
+    }
+}

@@ -1,4 +1,3 @@
-// @limnixz
 import {
     IconChevronRight,
     IconRefresh,
@@ -8,6 +7,7 @@ import {
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import genericClassIcon from "../assets/icons/studio-dark/Class.png";
 import { invalidateInstances, loadInstances } from "../utils/instanceLoader";
+import { getInstances } from "../utils/backend";
 import { parseExplorerQuery } from "../utils/explorerSearch";
 import { useFixedPanel } from "../utils/usePanel";
 import { Button } from "./Button";
@@ -90,7 +90,7 @@ function ClassIcon({ className }) {
         };
     }, [className]);
 
-    return <img src={src} alt="" aria-hidden="true" className="size-3.5 shrink-0 object-contain" />;
+    return <img src={src} className="size-3.5 shrink-0 object-contain" />;
 }
 
 function layoutRows({ root, branches, expanded, unfilteredPaths, collapsedSearchPaths, query, filter, loadingPaths, errors, childAvailability }) {
@@ -199,14 +199,13 @@ function Lines({ lines }) {
     return lines.map((x) => (
         <span
             key={x}
-            aria-hidden="true"
             className="absolute inset-y-0 z-0 rounded-full bg-divider"
             style={{ left: `${x}px`, width: "var(--divider-height)" }}
         />
     ));
 }
 
-const Row = memo(function Row({ row, top, selected, animation, actions }) {
+const Row = memo(function Row({ row, top, selected, animation, actions, gameName }) {
     const style = { top, height: row.height };
 
     if (row.kind === "more") {
@@ -249,14 +248,12 @@ const Row = memo(function Row({ row, top, selected, animation, actions }) {
             <Lines lines={row.lines} />
             {depth > 0 && !isFirst && (
                 <span
-                    aria-hidden="true"
                     className="absolute top-0 z-0 rounded-full bg-divider"
                     style={{ left: `${connectorX}px`, width: "var(--divider-height)", height: "14px" }}
                 />
             )}
             {depth > 0 && !isLast && (
                 <span
-                    aria-hidden="true"
                     className="absolute bottom-0 top-3.5 z-0 rounded-full bg-divider"
                     style={{ left: `${connectorX}px`, width: "var(--divider-height)" }}
                 />
@@ -271,8 +268,6 @@ const Row = memo(function Row({ row, top, selected, animation, actions }) {
             >
                 <button
                     type="button"
-                    aria-label={canExpand ? `${open ? "Collapse" : "Expand"} ${node.name}` : `${node.name} has no children`}
-                    aria-expanded={open}
                     disabled={!canExpand}
                     onClick={() => actions.toggle(node, open)}
                     className={`flex size-6 shrink-0 items-center justify-center rounded-md ${
@@ -286,8 +281,8 @@ const Row = memo(function Row({ row, top, selected, animation, actions }) {
                 <button
                     type="button"
                     title={node.path}
-                    aria-selected={selected}
                     onClick={(event) => actions.select(node, event)}
+                    data-active={selected ? "true" : "false"}
                     className={`flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-left transition-colors ${
                         selected
                             ? "bg-hover text-text-white"
@@ -296,7 +291,7 @@ const Row = memo(function Row({ row, top, selected, animation, actions }) {
                     style={{ paddingLeft: "6px" }}
                 >
                     <ClassIcon className={node.class} />
-                    <span className="min-w-0 flex-1 truncate text-xs">{node.name || "(unnamed)"}</span>
+                    <span className="min-w-0 flex-1 truncate text-xs">{(node.name === "Ugc" && gameName) ? gameName : (node.name || "(unnamed)")}</span>
                     <span className="shrink-0 truncate text-[10px] text-text-white/40">{node.class}</span>
                 </button>
             </div>
@@ -312,6 +307,7 @@ function ExplorerPanel({ registry, leaving, onClose }) {
     const spacerRef = useRef(null);
     const loadingRef = useRef(new Set());
     const [root, setRoot] = useState(null);
+    const [gameName, setGameName] = useState("");
     const [branches, setBranches] = useState({});
     const [expanded, setExpanded] = useState(() => new Set());
     const [unfilteredPaths, setUnfilteredPaths] = useState(() => new Set());
@@ -345,7 +341,17 @@ function ExplorerPanel({ registry, leaving, onClose }) {
     const actionsRef = useRef({});
     const expandedRef = useRef(expanded);
     expandedRef.current = expanded;
-    useFixedPanel(registry, "explorer", panelRef);
+    useFixedPanel(registry, "explorer", panelRef, { active: !leaving });
+
+    useEffect(() => {
+        let cancelled = false;
+        getInstances("game").then((data) => {
+            if (!cancelled && typeof data?.name === "string" && data.name) {
+                setGameName(data.name);
+            }
+        }).catch(() => {});
+        return () => { cancelled = true; };
+    }, [refreshKey]);
 
     useLayoutEffect(() => {
         const body = scrollRef.current;
@@ -779,7 +785,8 @@ function ExplorerPanel({ registry, leaving, onClose }) {
         <aside
             ref={panelRef}
             data-solid
-            className={`fixed bottom-4 right-4 top-4 flex w-80 max-w-[calc(100vw-2rem)] select-none flex-col overflow-hidden rounded-2xl border-3 border-stroke bg-toolbar shadow-[0_2px_8px_1px_rgba(0,0,0,0.27)] ${
+            data-window
+            className={`[--window-border:3px] fixed bottom-4 right-4 top-4 flex w-80 max-w-[calc(100vw-2rem)] select-none flex-col overflow-hidden rounded-2xl border-3 border-stroke bg-toolbar shadow-[0_2px_8px_1px_rgba(0,0,0,0.27)] ${
                 leaving ? "panel-out pointer-events-none" : "panel-in"
             }`}
         >
@@ -787,7 +794,6 @@ function ExplorerPanel({ registry, leaving, onClose }) {
                 <span className="min-w-0 truncate font-medium text-text-white">explorer</span>
                 <div className="flex items-center gap-1">
                     <Button
-                        aria-label="Refresh explorer"
                         title="Refresh"
                         onClick={() => setRefreshKey((current) => current + 1)}
                         className="size-7 rounded-md p-1"
@@ -796,7 +802,6 @@ function ExplorerPanel({ registry, leaving, onClose }) {
                     </Button>
                     <button
                         type="button"
-                        aria-label="Close"
                         onClick={onClose}
                         className="rounded-md p-0.5 cursor-pointer text-text-white/60 transition-colors border-2 border-transparent hover:border-hover"
                     >
@@ -825,7 +830,6 @@ function ExplorerPanel({ registry, leaving, onClose }) {
                     {search && (
                         <button
                             type="button"
-                            aria-label="Clear search"
                             onClick={() => setSearch("")}
                             className="shrink-0 cursor-pointer rounded p-0.5 text-text-white/50 transition-colors hover:bg-hover hover:text-text-white"
                         >
@@ -856,6 +860,7 @@ function ExplorerPanel({ registry, leaving, onClose }) {
                                 selected={row.kind === "node" && selectedPaths.has(row.node.path)}
                                 animation={animated[row.key]}
                                 actions={actions}
+                                gameName={gameName}
                             />
                         ))}
                     </div>
@@ -863,7 +868,7 @@ function ExplorerPanel({ registry, leaving, onClose }) {
                         <p className="px-2 py-1 text-xs text-text-white/45">no matching instances</p>
                     )}
                 </div>
-                {scrollable && <div ref={spacerRef} aria-hidden="true" className="h-7 shrink-0" />}
+                {scrollable && <div ref={spacerRef} className="h-7 shrink-0" />}
             </div>
             <Divider className="w-[calc(100%-1.5rem)]" />
             <footer className="shrink-0 px-3 py-2">

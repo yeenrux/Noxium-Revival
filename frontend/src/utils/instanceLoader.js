@@ -1,7 +1,6 @@
-// @limnixz
 import { getInstances } from "./backend";
 
-const maxInFlight = 4;
+const maxInFlight = 2;
 const reservedForUser = 1;
 const ttl = 30000;
 

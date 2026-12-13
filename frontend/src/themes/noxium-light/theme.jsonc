@@ -1,0 +1,18 @@
+{
+    "name": "Noxium Light",
+    "author": "noxium",
+    "identifier": "noxium-light",
+    "type": "light",
+    "components": {},
+    "colors": {
+        "stroke": "#aaaaaa",
+        "text-white": "#292929",
+        "text-black": "#e2e2e2",
+        "divider": "#00000021"
+    },
+    "gradients": {
+        "toolbar": "linear-gradient(360deg, #c3c3c3 0%, #ffffff 100%)",
+        "tb-button": "linear-gradient(0deg, #000000 0%, #2e2e2e 100%)",
+        "button": "linear-gradient(180deg, #1f1f1f 0%, #0c0c0c 100%)"
+    }
+}

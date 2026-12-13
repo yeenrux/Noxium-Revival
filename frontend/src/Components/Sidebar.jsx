@@ -1,4 +1,3 @@
-// @limnixz
 import { useEffect, useRef, useState } from "react";
 import { externalTabs, globalTabs, withoutDividers } from "../utils/tabs";
 import { useFixedPanel } from "../utils/usePanel";
@@ -6,7 +5,7 @@ import { Divider } from "./Divider";
 import { SwapIcon } from "./SwapIcon";
 import { Tooltip } from "./Tooltip";
 
-export function Sidebar({ tabs = externalTabs, value = null, onChange, onContextTab, onCommandTab, selectedIds = [], disabledOptions = ["nav-remotespy"], registry }) {
+export function Sidebar({ tabs = externalTabs, value = null, onChange, onContextTab, onCommandTab, selectedIds = [], disabledOptions = ["nav-remotespy",  "nav-marketplace"], registry }) {
     const rootRef = useRef(null);
     useFixedPanel(registry, "sidebar", rootRef);
 
@@ -21,23 +20,23 @@ export function Sidebar({ tabs = externalTabs, value = null, onChange, onContext
     const layout = [...tabs, { divider: true }, ...globalTabs];
     const modeKey = selectableTabs.map((t) => t.id).join(",");
     const [suppressedHoverId, setSuppressedHoverId] = useState(null);
-    const activeTab = value;
+    const featureSelectedIds = selectedIds.filter((id) => id !== "nav-explorer");
+    const explorerOnly = featureSelectedIds.length === 0 && selectedIds.includes("nav-explorer");
+    const activeTab = value ?? (explorerOnly ? "nav-explorer" : null);
     const selectable = [...selectableTabs, ...selectableGlobalTabs];
+    const [indicatorMorph, setIndicatorMorph] = useState(null);
+    const indicatorMorphTimer = useRef(null);
     const hasActive = selectable.some((t) => t.id === activeTab);
-    const lastId = useRef(null);
-    if (hasActive) lastId.current = activeTab;
-    const shownId = hasActive ? activeTab : lastId.current;
-    const shownLayoutIndex = layout.findIndex((item) => !item.divider && item.id === shownId);
-    const itemsBefore = layout.slice(0, Math.max(0, shownLayoutIndex));
-    const buttonsBefore = itemsBefore.filter((item) => !item.divider).length;
-    const dividersBefore = itemsBefore.length - buttonsBefore;
-    const inGlobal = selectableGlobalTabs.some((t) => t.id === shownId);
-    const prevHasActive = useRef(hasActive);
-    const snapPill = hasActive && !prevHasActive.current;
-    useEffect(() => {
-        prevHasActive.current = hasActive;
-    });
-    const tabsKey = inGlobal ? "global" : modeKey;
+    const single = selectedIds.filter((id) => !selectable.find((tab) => tab.id === id)?.standalone).length <= 1;
+    const slideId = useRef(activeTab);
+    if (hasActive) slideId.current = activeTab;
+    const indicatorOffset = (id) => {
+        const index = layout.findIndex((item) => !item.divider && item.id === id);
+        const itemsBefore = layout.slice(0, Math.max(0, index));
+        const buttonsBefore = itemsBefore.filter((item) => !item.divider).length;
+        const dividersBefore = itemsBefore.length - buttonsBefore;
+        return `translateY(calc(${buttonsBefore} * 2.375rem + ${dividersBefore} * (var(--divider-height) + 0.5rem)))`;
+    };
 
     const [squishKey, setSquishKey] = useState(0);
     const isFirstRender = useRef(true);
@@ -53,6 +52,11 @@ export function Sidebar({ tabs = externalTabs, value = null, onChange, onContext
     const selectTab = (id) => onChange?.(id);
     const clickTab = (event, tab) => {
         if (disabledOptions.includes(tab.id)) return;
+        if (tab.id !== activeTab && !tab.standalone && !single) {
+            clearTimeout(indicatorMorphTimer.current);
+            setIndicatorMorph({ from: activeTab, to: tab.id });
+            indicatorMorphTimer.current = setTimeout(() => setIndicatorMorph(null), 260);
+        }
         if (event.metaKey && !tab.standalone) {
             onCommandTab?.(tab.id);
             return;
@@ -79,6 +83,7 @@ export function Sidebar({ tabs = externalTabs, value = null, onChange, onContext
 
     useEffect(() => () => {
         clearTimeout(hideTimer.current);
+        clearTimeout(indicatorMorphTimer.current);
         dismissTimers.current.forEach(clearTimeout);
     }, []);
 
@@ -125,27 +130,43 @@ export function Sidebar({ tabs = externalTabs, value = null, onChange, onContext
             }}
         >
             <div
-                id="nav-active"
-                className={`absolute left-1 top-1.5 size-7.5 ${snapPill ? "transition-opacity" : "transition-[transform,opacity]"} duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] pointer-events-none`}
-                style={{
-                    opacity: hasActive ? 1 : 0,
-                    transform: `translateY(calc(${buttonsBefore} * 2.375rem + ${dividersBefore} * (var(--divider-height) + 0.5rem)))`,
-                }}
+                key="indicator-slide"
+                className="pointer-events-none absolute left-0 top-1.5 size-7.5 transition-[transform,opacity] duration-250 ease-slow"
+                style={{ transform: indicatorOffset(slideId.current), opacity: single && hasActive ? 1 : 0 }}
             >
-                <div
-                    key={tabsKey}
-                    className={`size-full ${hasMounted.current ? "container-in" : ""}`}
-                >
-                    <div
-                        key={squishKey}
-                        className={`size-full rounded-full bg-tb-button ${squishKey > 0 ? "animate-switch-vertical" : ""}`}
-                    />
-                </div>
+                <div className="absolute left-1 top-0 size-full rounded-full bg-tb-button" />
             </div>
+            {selectable.map((tab) => {
+                if (single && tab.id !== activeTab) return null;
+                const active = hasActive && tab.id === activeTab;
+                const selected = featureSelectedIds.includes(tab.id) || (explorerOnly && tab.id === "nav-explorer");
+                const morphFrom = indicatorMorph?.from === tab.id;
+                const morphTo = indicatorMorph?.to === tab.id;
+                const visible = !single && (active || selected || morphFrom || morphTo);
+                const animation = morphFrom
+                    ? "sidebar-pill-to-line 250ms var(--ease-slow) both"
+                    : morphTo
+                      ? "sidebar-line-to-pill 250ms var(--ease-slow) both"
+                      : undefined;
+                return (
+                    <div
+                        key={`indicator-${tab.id}`}
+                        className="pointer-events-none absolute left-0 top-1.5 size-7.5"
+                        style={{ transform: indicatorOffset(tab.id) }}
+                    >
+                        <div
+                            className={`absolute rounded-full bg-tb-button transition-[width,height,left,top,opacity] duration-250 ease-slow ${
+                                active ? "left-1 top-0 size-full" : "left-0 top-2.25 h-3 w-0.5"
+                            } ${visible ? "opacity-100" : "opacity-0"}`}
+                            style={{ animation }}
+                        />
+                    </div>
+                );
+            })}
             {tabs.map((tab, index) => {
                 if (tab.divider) return <Divider key={`divider-${index}`} />;
                 const isActive = tab.id === activeTab;
-                const isSelected = selectedIds.includes(tab.id);
+                const isSelected = selectedIds.includes(tab.id) && (tab.id !== "nav-explorer" || explorerOnly);
 
                 return (
                     <button
@@ -174,7 +195,7 @@ export function Sidebar({ tabs = externalTabs, value = null, onChange, onContext
                 {globalTabs.map((tab, index) => {
                     if (tab.divider) return <Divider key={`divider-${index}`} />;
                     const isActive = tab.id === activeTab;
-                    const isSelected = selectedIds.includes(tab.id);
+                    const isSelected = selectedIds.includes(tab.id) && (tab.id !== "nav-explorer" || explorerOnly);
                     const isDisabled = disabledOptions.includes(tab.id);
 
                     return (

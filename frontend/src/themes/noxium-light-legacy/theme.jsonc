@@ -1,0 +1,38 @@
+{
+    "name": "Noxium Light (Legacy)",
+    "author": "noxium",
+    "identifier": "noxium-light-legacy",
+    "type": "light",
+    "components": {
+        "background": {
+            "background": "linear-gradient(0deg, #e7d8fa 0%, #f5effd 68.5%, #ffffff 100%)",
+            "border": "linear-gradient(180deg, #c6a6eb 0%, #e4d4f7 100%)"
+        }
+    },
+    "colors": {
+        "text-white": "#1d1a21",
+        "text-black": "#ffffff",
+        "stroke": "#d4d4d4",
+        "hover": "#9c82ba33",
+        "divider": "#4a336621",
+        "accent": "#2349b8",
+        "accent-stroke": "#5b86ff",
+        "button-stroke": "#888888"
+    },
+    "gradients": {
+        "toolbar": "linear-gradient(360deg, #e8e8e8 0%, #f8f8f8 100%)",
+        "tb-button": "linear-gradient(180deg, #3b3b3b 0%, #1f1f1f 100%)",
+        "button": "linear-gradient(180deg, #4a4a4a 0%, #2b2b2b 100%)"
+    },
+    "overrides": {
+        "colors": {
+            "text-black": "#f7f5fa",
+            "stroke": "#cbb5e6",
+            "hover": "#a57cd133",
+            "divider": "#55337a26"
+        },
+        "gradients": {
+            "toolbar": "linear-gradient(360deg, #e3d3f7 0%, #f3ebfc 100%)"
+        }
+    }
+}

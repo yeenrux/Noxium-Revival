@@ -1,4 +1,3 @@
-// @limnixz
 import { useEffect, useRef, useState } from "react";
 
 const sizes = {
@@ -97,7 +96,6 @@ export function Slider({ value = 0, min = 0, max = 100, step = 1, onChange, size
                         onClick={(event) => event.currentTarget.select()}
                         spellCheck={false}
                         autoComplete="off"
-                        aria-label={typeof label === "string" ? `${label} value` : undefined}
                         onFocus={(event) => {
                             setDraft(String(shown));
                             event.currentTarget.select();
@@ -115,12 +113,7 @@ export function Slider({ value = 0, min = 0, max = 100, step = 1, onChange, size
             </div>
             <div
                 ref={trackRef}
-                role="slider"
                 tabIndex={0}
-                aria-label={typeof label === "string" ? label : undefined}
-                aria-valuemin={min}
-                aria-valuemax={max}
-                aria-valuenow={current}
                 onPointerDown={onPointerDown}
                 onKeyDown={onKeyDown}
                 className={`relative w-full cursor-pointer touch-none outline-none ${s.box}`}

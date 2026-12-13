@@ -1,4 +1,3 @@
-// @limnixz
 import { invoke } from "@tauri-apps/api/core";
 
 export function enableClickThrough(selector = "[data-solid]") {

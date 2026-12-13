@@ -1,8 +1,13 @@
-// @limnixz
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { IconRadiusBottomRight, IconX } from "@tabler/icons-react";
+import { IconCheck, IconPencil, IconRadiusBottomRight, IconX } from "@tabler/icons-react";
+import { features } from "../utils/features";
+import { bindLabels, bindUsers, conflictsWith, labelList } from "../utils/binds";
+import { restoreLayout, snapshotLayout, getSetting, useSetting } from "../utils/layoutStore";
+import { notify } from "../utils/notifications";
 import { usePanel } from "../utils/usePanel";
+import { Button } from "./Button";
 import { Divider } from "./Divider";
+import "./editControls.css";
 import { FeatureGrid } from "./FeatureGrid";
 import { SwapTitle } from "./SwapTitle";
 
@@ -82,19 +87,18 @@ function TabHeaderView({ view, activeId, enteringDelays = {}, dividerDelays = {}
                             type="button"
                             data-panel-no-drag
                             onClick={() => onCloseTab?.(tab.id)}
-                            aria-label={`Close ${tab.tooltip}`}
                             className="grid size-4 shrink-0 cursor-pointer place-items-center rounded-sm text-text-white/60 transition-colors hover:bg-hover hover:text-text-white"
                         >
                             <IconX strokeWidth={2} className={`size-3 ${entering ? "tab-part-in" : view.densityAnimating ? "tab-density-in" : activeSwap ? "tab-active-swap-in" : ""} ${closing ? "tab-close-out" : ""}`} style={entryDelay("icon")} />
                         </button>
-                        <button type="button" onClick={() => onSelectTab?.(tab.id)} aria-label={`Select ${tab.tooltip}`} className="min-w-0 flex-1 truncate text-left text-xs">
+                        <button type="button" onClick={() => onSelectTab?.(tab.id)} className="min-w-0 flex-1 truncate text-left text-xs">
                             <span className={entering ? "tab-part-in" : view.densityAnimating ? "tab-density-in" : activeSwap ? "tab-active-swap-in" : ""} style={entryDelay("label")}>
                                 {tab.tooltip.toLowerCase()}
                             </span>
                         </button>
                     </>
                 ) : view.compact ? (
-                    <button type="button" onClick={() => onSelectTab?.(tab.id)} aria-label={`Select ${tab.tooltip}`} className="grid size-full cursor-pointer place-items-center">
+                    <button type="button" onClick={() => onSelectTab?.(tab.id)} className="grid size-full cursor-pointer place-items-center">
                         <Icon strokeWidth={2} className={`size-5 ${entering ? "tab-part-in" : view.densityAnimating ? "tab-density-in" : activeSwap ? "tab-active-swap-in" : ""}`} style={entryDelay("icon")} />
                     </button>
                 ) : (
@@ -102,7 +106,6 @@ function TabHeaderView({ view, activeId, enteringDelays = {}, dividerDelays = {}
                         <button
                             type="button"
                             onClick={() => onSelectTab?.(tab.id)}
-                            aria-label={`Select ${tab.tooltip}`}
                             className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left text-xs"
                         >
                             <Icon strokeWidth={2} className={`size-5 shrink-0 ${entering ? "tab-part-in" : view.densityAnimating ? "tab-density-in" : ""}`} style={entryDelay("icon")} />
@@ -114,7 +117,6 @@ function TabHeaderView({ view, activeId, enteringDelays = {}, dividerDelays = {}
                             type="button"
                             data-panel-no-drag
                             onClick={() => onCloseTab?.(tab.id)}
-                            aria-label={`Close ${tab.tooltip}`}
                             className="grid size-4 shrink-0 cursor-pointer place-items-center rounded-sm text-text-white/60 transition-colors hover:bg-hover hover:text-text-white"
                         >
                             <IconX strokeWidth={2} className={`size-3 ${entering ? "tab-part-in" : view.densityAnimating ? "tab-density-in" : ""} ${closing ? "tab-close-out" : ""}`} style={entryDelay("close")} />
@@ -135,7 +137,6 @@ function TabHeaderView({ view, activeId, enteringDelays = {}, dividerDelays = {}
                             {renderTab(tab)}
                             {index < layoutTabs.length - 1 && (
                                 <span
-                                    aria-hidden="true"
                                     data-tab-divider
                                     className={`h-4 w-[0.1rem] shrink-0 rounded-full bg-divider ${dividerEntering ? "tab-divider-in" : ""} ${
                                         layoutTabs[index + 1].category !== tab.category ? "h-5" : ""
@@ -184,7 +185,6 @@ const MeasureRow = memo(
         return (
             <div
                 ref={rowRef}
-                aria-hidden="true"
                 className="pointer-events-none invisible absolute inset-0 flex min-w-0 w-full items-center gap-1 overflow-hidden"
             >
                 <TabHeaderView view={view} activeId={activeId} measureOnly />
@@ -308,7 +308,6 @@ function TabHeader({ tabs, activeId, category, title, switcherMode, enteringDela
         <div
             key={outgoing ? `out-${view.key}` : `current-${transitionKey}`}
             data-tab-live-row={!outgoing ? "true" : undefined}
-            aria-hidden={outgoing || undefined}
             className={`${outgoing ? "tab-layout-out pointer-events-none absolute inset-0 flex items-center gap-1" : `relative flex min-w-0 w-full items-center gap-1 ${transitionKey ? "tab-layout-in" : ""}`}`}
         >
             <TabHeaderView
@@ -337,8 +336,73 @@ function TabHeader({ tabs, activeId, category, title, switcherMode, enteringDela
     );
 }
 
-function TabPanel({ registry, onClose, onRegisterCloseTab, onCloseTabStart, tabs = [], activeId, onSelectTab, category, title, mode, leaving, values, onValueChange, onAction, focus }) {
-    const { panel, dragProps, resizeProps } = usePanel("tab", registry);
+function TabPanel({ panelId = "tab", adoptDrag, registry, onClose, onRegisterCloseTab, onCloseTabStart, onDetachTab, onMoveTab, tabs = [], activeId, onSelectTab, category, title, mode, leaving, values, onValueChange, onAction, focus, binds, onBind, onRestoreDefaults }) {
+    const headerRef = useRef(null);
+    const tabDragRef = useRef(() => {});
+    const { panel, dragProps, resizeProps } = usePanel(panelId, registry, {
+        onTabDrag: (event) => tabDragRef.current(event),
+        adoptDrag,
+    });
+    const disableDots = useSetting("themeTabDots", true);
+    const canEditLayout = Boolean(features[activeId]) && tabs.find((tab) => tab.id === activeId)?.editable !== false;
+    const [editing, setEditing] = useState(false);
+    const [editPhase, setEditPhase] = useState("idle");
+    const [pendingBinds, setPendingBinds] = useState({});
+    const shownBinds = { ...binds, ...pendingBinds };
+    const setBind = (group, value) => {
+        const users = bindUsers(group, value, shownBinds);
+        const hard = users.filter((other) => conflictsWith(group, other));
+        if (hard.length) {
+            const message = `you cannot use the same bind for ${bindLabels[group]} and ${labelList(hard)} because they are conflicting features.`;
+            notify({ title: "keybind conflict", message });
+            return;
+        }
+        if (editing) {
+            setPendingBinds((current) => ({ ...current, [group]: value }));
+            return;
+        }
+        if (users.length) {
+            notify({
+                title: "keybind in use",
+                message: `${String(value).toLowerCase()} is currently used by ${labelList(users)}. you can still use this bind, but it may cause issues.`,
+            });
+        }
+        onBind?.(group, value);
+    };
+    const restoreDefaults = async (targets) => {
+        if (!(await onRestoreDefaults?.(targets))) return;
+        const groups = new Set(targets.map(({ group }) => group));
+        setPendingBinds((current) => {
+            const next = { ...current };
+            for (const group of groups) delete next[group];
+            return next;
+        });
+    };
+    const editTimer = useRef(0);
+    const layoutBackup = useRef(null);
+    useEffect(() => () => clearTimeout(editTimer.current), []);
+    const runEditPhase = (during, after) => {
+        setEditPhase(during);
+        clearTimeout(editTimer.current);
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const duration = reducedMotion ? 1 : during === "opening" ? 320 : 420;
+        editTimer.current = setTimeout(() => setEditPhase(after), duration);
+    };
+    const startEditing = () => {
+        if (editPhase !== "idle") return;
+        layoutBackup.current = snapshotLayout();
+        setEditing(true);
+        runEditPhase("opening", "open");
+    };
+    const stopEditing = (cancel) => {
+        if (editPhase !== "open") return;
+        if (cancel && layoutBackup.current) restoreLayout(layoutBackup.current);
+        if (!cancel) Object.entries(pendingBinds).forEach(([group, value]) => onBind?.(group, value));
+        setPendingBinds({});
+        layoutBackup.current = null;
+        setEditing(false);
+        runEditPhase("closing", "idle");
+    };
     const previousTabIds = useRef([]);
     const previousMode = useRef(mode);
     const closeTimers = useRef(new Map());
@@ -506,6 +570,27 @@ function TabPanel({ registry, onClose, onRegisterCloseTab, onCloseTabStart, tabs
     };
     const closeTabRef = useRef(closeTab);
     closeTabRef.current = closeTab;
+    tabDragRef.current = ({ phase, tabId, x, y, pointerId }) => {
+        const otherHeader = document.elementsFromPoint(x, y)
+            .map((element) => element.closest?.("[data-panel-header]"))
+            .find((header) => header && header.dataset.panelHeader !== panelId);
+        if (phase === "end") {
+            if (!otherHeader) return;
+            onMoveTab?.(tabId, otherHeader.dataset.panelHeader);
+            closeTabRef.current(tabId);
+            return;
+        }
+        const rect = headerRef.current?.getBoundingClientRect();
+        if (!rect || otherHeader) return;
+        const tabHeight = 32;
+        const outside = y < rect.top + rect.height / 2
+            ? rect.top - (y - tabHeight / 2)
+            : y + tabHeight / 2 - rect.bottom;
+        if (outside < tabHeight * 0.1) return;
+        onDetachTab?.(tabId, { x: x - 96, y: y - 20 }, { pointerId, x, y });
+        closeTabRef.current(tabId);
+        return "handoff";
+    };
 
     useEffect(() => {
         if (!onRegisterCloseTab) return;
@@ -513,15 +598,56 @@ function TabPanel({ registry, onClose, onRegisterCloseTab, onCloseTabStart, tabs
         return () => onRegisterCloseTab(null);
     }, [onRegisterCloseTab]);
 
+    useEffect(() => {
+        if (disableDots) {
+            document.querySelectorAll("style[data-tab-dots]").forEach((s) => s.remove());
+            return;
+        }
+        
+        document.querySelectorAll("style[data-tab-dots]").forEach((s) => s.remove());
+        const style = document.createElement("style");
+        style.dataset.tabDots = "";
+        style.textContent = `
+            [data-tab-shell] { position: relative; }
+            [data-tab-shell]::before {
+                content: "";
+                position: absolute;
+                inset: -16px;
+                background-image: radial-gradient(
+                    circle at center,
+                    var(--color-divider) 0.0625rem,
+                    transparent 0.125rem
+                );
+                background-size: 16px 16px;
+                background-repeat: repeat;
+                mask-image:
+                    linear-gradient(to right, transparent 16px, black 28px, black calc(100% - 28px), transparent calc(100% - 16px)),
+                    linear-gradient(to bottom, transparent 16px, black 28px, black calc(100% - 28px), transparent calc(100% - 16px));
+                mask-size: 100% 100%, 100% 100%;
+                mask-repeat: no-repeat, no-repeat;
+                mask-composite: intersect;
+                pointer-events: none;
+                will-change: transform;
+                animation: scroll-diagonal-gpu 1.6s linear infinite;
+            }
+        `;
+        document.head.appendChild(style);
+        
+        return () => {
+            document.querySelectorAll("style[data-tab-dots]").forEach((s) => s.remove());
+        };
+    }, [disableDots]);
+
     return (
         <section
             ref={panel}
             data-solid
-            className={`fixed left-0 top-0 flex h-80 w-lg select-none flex-col overflow-hidden rounded-2xl border-3 border-stroke bg-toolbar shadow-[0_2px_8px_1px_rgba(0,0,0,0.27)] ${
+            data-window
+            className={`[--window-border:3px] ${disableDots ? "" : "dot-grid"} fixed left-0 top-0 flex h-80 w-lg select-none flex-col overflow-hidden rounded-2xl border-3 border-stroke bg-toolbar shadow-[0_2px_8px_1px_rgba(0,0,0,0.27)] ${
                 leaving ? "panel-out pointer-events-none" : "panel-in"
             }`}
         >
-            <header {...dragProps} className="flex h-10 shrink-0 items-center gap-1.5 px-2">
+            <header ref={headerRef} data-panel-header={panelId} {...dragProps} className="flex h-10 shrink-0 items-center gap-1.5 px-2">
                 <TabHeader
                     tabs={panelTabs}
                     activeId={activeId}
@@ -538,7 +664,6 @@ function TabPanel({ registry, onClose, onRegisterCloseTab, onCloseTabStart, tabs
                 />
                 <button
                     type="button"
-                    aria-label="Close"
                     onClick={onClose}
                     className="rounded-md p-0.5 cursor-pointer text-text-white/60 transition-colors border-2 border-transparent hover:border-hover"
                 >
@@ -546,10 +671,70 @@ function TabPanel({ registry, onClose, onRegisterCloseTab, onCloseTabStart, tabs
                 </button>
             </header>
             <Divider className="w-[calc(95%+5.7px)]" />
-            <FeatureGrid featureId={activeId} values={values} onValueChange={onValueChange} onAction={onAction} focus={focus} />
+            <FeatureGrid
+                featureId={activeId}
+                values={values}
+                onValueChange={onValueChange}
+                onAction={(id) => onAction?.(id, panel.current)}
+                focus={focus}
+                editing={editing && canEditLayout}
+                editable={canEditLayout}
+                binds={shownBinds}
+                onBind={setBind}
+                onRestoreDefaults={restoreDefaults}
+            />
+            {canEditLayout && (
+                <div className="edit-controls" data-phase={editPhase}>
+                    <svg width="0" height="0" className="pointer-events-none absolute">
+                        <defs>
+                            <filter id="edit-goo" x="-50%" y="-100%" width="200%" height="300%" colorInterpolationFilters="sRGB">
+                                <feGaussianBlur in="SourceGraphic" stdDeviation="12" result="goo-blur" />
+                                <feColorMatrix
+                                    in="goo-blur"
+                                    type="matrix"
+                                    values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -6"
+                                    result="goo"
+                                />
+                                <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+                            </filter>
+                            <filter id="edit-goo-close" x="-50%" y="-150%" width="200%" height="400%" colorInterpolationFilters="sRGB">
+                                <feGaussianBlur in="SourceGraphic" stdDeviation="5.5" result="goo-blur" />
+                                <feColorMatrix
+                                    in="goo-blur"
+                                    type="matrix"
+                                    values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9.5"
+                                    result="goo"
+                                />
+                                <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+                            </filter>
+                        </defs>
+                    </svg>
+                    <Button
+                        className="edit-btn edit-primary h-7 p-0!"
+                        title={editPhase === "idle" || editPhase === "opening" ? "Edit" : "Done"}
+                        onClick={() => (editPhase === "idle" ? startEditing() : stopEditing(false))}
+                    >
+                        <span className="edit-button-content">
+                            <span className="edit-icon-stack">
+                                <IconPencil strokeWidth={2} className="edit-icon edit-icon-from size-4" />
+                                <IconCheck strokeWidth={2} className="edit-icon edit-icon-to size-4" />
+                            </span>
+                            <span className="edit-text edit-text-from">Edit</span>
+                            <span className="edit-text edit-text-to">Done</span>
+                        </span>
+                    </Button>
+                    <Button className="edit-btn edit-secondary h-7 p-0!" title="Cancel" onClick={() => stopEditing(true)}>
+                        <span className="edit-button-content">
+                            <span className="edit-icon-stack">
+                                <IconX strokeWidth={2} className="edit-icon edit-icon-cancel size-4" />
+                            </span>
+                            <span className="edit-text edit-text-cancel">Cancel</span>
+                        </span>
+                    </Button>
+                </div>
+            )}
             <button
                 type="button"
-                aria-label="Resize tab"
                 {...resizeProps}
                 className="tab-resizer absolute bottom-1 right-1 z-10 grid size-7 cursor-nwse-resize place-items-center rounded-md text-text-white/50 hover:text-text-white"
             >

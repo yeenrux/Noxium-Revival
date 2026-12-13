@@ -11,6 +11,13 @@
   },
   "app": {
     "macOSPrivateApi": true,
+    "security": {
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$DOCUMENT/Noxium/External/Themes/**"]
+      },
+      "csp": null
+    },
     "windows": [
       {
         "title": "Noxium",
@@ -29,11 +36,20 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico",
+      "icons/Assets.car"
+    ],
     "macOS": {
       "files": {
         "MacOS/backend": "../../backend/build/backend",
         "Resources/fonts/Cera Pro Medium.otf": "../src/assets/fonts/Cera Pro Medium.otf",
-        "Resources/fonts/Cera Pro Regular.otf": "../src/assets/fonts/Cera Pro Regular.otf"
+        "Resources/fonts/Cera Pro Regular.otf": "../src/assets/fonts/Cera Pro Regular.otf",
+        "Resources/themes": "../src/themes"
       }
     }
   }

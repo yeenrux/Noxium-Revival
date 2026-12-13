@@ -1,4 +1,3 @@
-// @limnixz
 import { useState } from "react";
 import { IconX } from "@tabler/icons-react";
 
@@ -22,7 +21,6 @@ export function NameList({ value = [], onChange, label, placeholder = "add name.
                 placeholder={placeholder}
                 spellCheck={false}
                 autoComplete="off"
-                aria-label={typeof label === "string" ? `add to ${label}` : undefined}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
                     event.stopPropagation();
@@ -37,7 +35,6 @@ export function NameList({ value = [], onChange, label, placeholder = "add name.
                         <button
                             key={name}
                             type="button"
-                            aria-label={`remove ${name}`}
                             onClick={() => remove(name)}
                             className="flex h-5 max-w-full cursor-pointer items-center gap-1 rounded-md border-2 border-stroke bg-toolbar pl-1.5 pr-1 text-xs text-text-white/70 transition-colors duration-175 ease-slow hover:bg-hover hover:text-text-white"
                         >

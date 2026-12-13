@@ -1,0 +1,42 @@
+{
+    "name": "Noxium Dark", // name that shows up in the project manager and theme selector durhrhrhrhrhr
+    "author": "limnixz", // author
+    "identifier": "noxium-dark", // id of the theme, shows up like limnixz.noxium-dark so it can be properly identified.
+    
+    "components": {  // components that can be overridden by the theme, like buttons, inputs, etc.
+    // if a component is not modified, it is not listed.
+    // if a components property is not modified, it is not listed and uses the default.
+    // background is also an available override, can have background-media, which supports gif, mp4, webm, mov, etc. and background-image, which supports png, jpg, jpeg, webp, etc. background component, when overriden, only changes background of tab.jsx, explorer.jsx, and managerwindow.jsx
+        "textInput": {
+            "background": "#1f1f1f", // can also be a color token like text-white, stroke, etc.
+            "border": "#333333", // same thing as background
+            "textColor": "#e2e2e2", // same thing as background
+            "padding": "0.5rem", // padding of the component, if the component has x padding and y padding, use "paddingY" and "paddingX" instead of "padding". "none" is acceptable
+            "borderRadius": "0.25rem",
+            "fontSize": "1rem", // font size of the component, can be in px, rem, em, etc. can also use twcss classes like text-sm, text-lg, etc.
+            "fontWeight": "bold", // font weight of the component, can use twcss classes like font-bold, font-semibold, etc. or use numbers like 400, 500, 600, etc. if a font does not support a weight, it uses the closest weight available.
+            "css_overrides": { // css overrides for the component, can be used to add custom styles to the component. can use twcss classes like bg-red-500, text-white, etc. or use css properties like background-color, color, etc.
+                "allow-tw-css": true, // if true, allows twcss classes to be used in the css_overrides. if false, only vanilla css properties can be used.
+                // if a property is not listed, it uses the default value.
+                "removals": ["box-shadow", "outline", "border-color"], // removes the listed properties from the component if they exist. if a property does not exist, it is ignored.
+                "color": "#e2e2e2"
+            }
+        }
+    },
+
+    "colors": { // color tokens
+        "text-white": "#e2e2e2",
+        "text-black": "#292929",
+        "stroke": "#333333",
+        "hover": "#3e3e3e52",
+        "divider": "#b3b3b321",
+        "accent": "#2349b8",
+        "accent-stroke": "#5b86ff",
+        "button-stroke": "#aaaaaa"
+    },
+    "gradients": {
+        "toolbar": "linear-gradient(360deg, #0C0C0C 0%, #1F1F1F 100%)",
+        "tb-button": "linear-gradient(180deg, #ffffff 0%, #cecece 100%)",
+        "button": "linear-gradient(180deg, #f1f1f1 0%, #bcbcbc 100%)"
+    }
+}

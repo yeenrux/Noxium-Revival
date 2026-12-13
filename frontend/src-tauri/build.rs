@@ -13,5 +13,6 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=WebKit");
         println!("cargo:rerun-if-changed=src/rbx_window.m");
     }
+    println!("cargo:rerun-if-changed=../src/themes");
     tauri_build::build()
 }

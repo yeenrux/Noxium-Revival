@@ -1,4 +1,3 @@
-// @limnixz
 const basePart = ["Part", "MeshPart", "WedgePart", "CornerWedgePart", "TrussPart", "SpawnLocation", "Seat", "VehicleSeat", "Terrain"];
 
 const groups = {

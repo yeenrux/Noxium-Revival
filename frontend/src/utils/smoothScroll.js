@@ -1,8 +1,8 @@
-// @limnixz
 const smoothing = 90;
 const lineHeight = 16;
 const settleDistance = 0.4;
 const shrinkTime = 340;
+const sidewaysGain = 4;
 
 const states = new WeakMap();
 
@@ -13,17 +13,29 @@ const axes = {
 
 const toPixels = (delta, mode, page) => (mode === 1 ? delta * lineHeight : mode === 2 ? delta * page : delta);
 
-function scrollerFor(start, axis, delta) {
+function canScroll(element, axis, delta) {
     const a = axes[axis];
+    const overflow = getComputedStyle(element)[a.overflow];
+    if (overflow !== "auto" && overflow !== "scroll") return false;
+    const max = element[a.size] - element[a.client];
+    if (max <= 1) return false;
+    const position = element[a.scroll];
+    return (delta < 0 && position > 0) || (delta > 0 && position < max - 1);
+}
+
+function scrollerFor(start, axis, delta) {
     for (let element = start; element && element !== document.documentElement; element = element.parentElement) {
-        if (!(element instanceof HTMLElement)) continue;
-        if (element === document.body) continue;
-        const overflow = getComputedStyle(element)[a.overflow];
-        if (overflow !== "auto" && overflow !== "scroll") continue;
-        const max = element[a.size] - element[a.client];
-        if (max <= 1) continue;
-        const position = element[a.scroll];
-        if ((delta < 0 && position > 0) || (delta > 0 && position < max - 1)) return element;
+        if (!(element instanceof HTMLElement) || element === document.body) continue;
+        if (canScroll(element, axis, delta)) return element;
+    }
+    return null;
+}
+
+function sidewaysScrollerFor(start, delta) {
+    for (let element = start; element && element !== document.documentElement; element = element.parentElement) {
+        if (!(element instanceof HTMLElement) || element === document.body) continue;
+        if (canScroll(element, "y", delta)) return null;
+        if (canScroll(element, "x", delta)) return element;
     }
     return null;
 }
@@ -80,15 +92,30 @@ function push(element, axis, delta) {
     }
 }
 
+function outermostSolid(element) {
+    let found = null;
+    for (let node = element.closest("[data-solid]"); node; node = node.parentElement?.closest("[data-solid]")) found = node;
+    return found;
+}
+
 function onWheel(event) {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
     if (!(event.target instanceof Element)) return;
-    const panel = event.target.closest("[data-solid]");
+    const panel = outermostSolid(event.target);
     if (!panel) return;
 
     let deltaX = event.deltaX;
     let deltaY = event.deltaY;
     if (event.shiftKey && !deltaX) [deltaX, deltaY] = [deltaY, 0];
+
+    if (deltaY && !deltaX) {
+        const sideways = sidewaysScrollerFor(event.target, deltaY);
+        if (sideways && panel.contains(sideways)) {
+            push(sideways, "x", toPixels(deltaY, event.deltaMode, sideways.clientWidth) * sidewaysGain);
+            event.preventDefault();
+            return;
+        }
+    }
 
     for (const [axis, raw] of [["y", deltaY], ["x", deltaX]]) {
         if (!raw) continue;
@@ -97,6 +124,48 @@ function onWheel(event) {
         push(scroller, axis, toPixels(raw, event.deltaMode, scroller[axes[axis].client]));
     }
     event.preventDefault();
+}
+
+function scrollerOf(element) {
+    for (let parent = element.parentElement; parent && parent !== document.documentElement; parent = parent.parentElement) {
+        const overflow = getComputedStyle(parent)[axes.y.overflow];
+        if (overflow === "auto" || overflow === "scroll") return parent;
+    }
+    return null;
+}
+
+function scrollTarget(scroller) {
+    const track = stateFor(scroller).y;
+    return track && Math.abs(scroller.scrollTop - track.written) <= 1.5 ? track.target : scroller.scrollTop;
+}
+
+function settleScroll(scroller, origin) {
+    const basePadding = parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
+    const total = scroller.scrollHeight;
+    let padding = basePadding;
+    const begin = performance.now();
+
+    const hold = (now) => {
+        const natural = scroller.scrollHeight - (padding - basePadding);
+        padding = basePadding + Math.max(0, total - natural);
+        scroller.style.paddingBottom = `${padding}px`;
+        if (now - begin < shrinkTime || stateFor(scroller).y) {
+            requestAnimationFrame(hold);
+            return;
+        }
+        scroller.style.paddingBottom = "";
+        scroller.dispatchEvent(new Event("scroll"));
+    };
+    hold(begin);
+    push(scroller, "y", origin - scrollTarget(scroller));
+}
+
+export function easeShrink(element, removed) {
+    const scroller = element && scrollerOf(element);
+    if (!scroller || !scroller.isConnected || !(removed > 0)) return;
+    const forced = Math.max(0, scroller.scrollHeight - removed - scroller.clientHeight);
+    if (scrollTarget(scroller) - forced <= 1) return;
+    settleScroll(scroller, forced);
 }
 
 export function revealEnd(element, { padding = 12, duration = 340 } = {}) {
@@ -136,28 +205,13 @@ export function revealEnd(element, { padding = 12, duration = 340 } = {}) {
     };
     follow(started);
 
-    return () => {
+    return (removed = 0) => {
         cancelled = true;
-        if (!moved || !scroller.isConnected || scroller.scrollTop < origin - 1) return;
-
-        const basePadding = parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
-        const total = scroller.scrollHeight;
-        let padding = basePadding;
-        const begin = performance.now();
-
-        const hold = (now) => {
-            const natural = scroller.scrollHeight - (padding - basePadding);
-            padding = basePadding + Math.max(0, total - natural);
-            scroller.style.paddingBottom = `${padding}px`;
-            if (now - begin < shrinkTime || stateFor(scroller).y) {
-                requestAnimationFrame(hold);
-                return;
-            }
-            scroller.style.paddingBottom = "";
-            scroller.dispatchEvent(new Event("scroll"));
-        };
-        hold(begin);
-        push(scroller, "y", origin - targetOf());
+        if (moved && scroller.isConnected && scroller.scrollTop >= origin - 1) {
+            settleScroll(scroller, origin);
+            return;
+        }
+        easeShrink(element, removed);
     };
 }
 
