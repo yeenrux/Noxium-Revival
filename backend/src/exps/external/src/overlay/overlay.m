@@ -73,6 +73,11 @@ static bool aboveRbx(NSWindow* panel, CGWindowID rbx) {
     return panelIndex != NSNotFound && rbxIndex != NSNotFound && panelIndex < rbxIndex;
 }
 
+static bool mouseHitsRbx(CGWindowID rbx) {
+    NSInteger hit = [NSWindow windowNumberAtPoint:[NSEvent mouseLocation] belowWindowWithWindowNumber:0];
+    return hit > 0 && (CGWindowID)hit == rbx;
+}
+
 @interface Panel : NSPanel
 @end
 
@@ -139,7 +144,7 @@ int start(void* rbx) {
         };
 
         [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown handler:^(NSEvent* event) {
-            if (!panel.isVisible || !showOverlay())
+            if (!panel.isVisible || !showOverlay() || !mouseHitsRbx(rbxId))
                 return;
             NSPoint local = radarPoint();
             lastDrag = local;
@@ -149,6 +154,10 @@ int start(void* rbx) {
             if (!panel.isVisible || !showOverlay())
                 return;
             NSPoint local = radarPoint();
+            if (!mouseHitsRbx(rbxId)) {
+                lastDrag = local;
+                return;
+            }
             radarMouseDragged(local.x - lastDrag.x, local.y - lastDrag.y);
             lastDrag = local;
         }];
@@ -156,14 +165,14 @@ int start(void* rbx) {
             radarMouseUp();
         }];
         [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskMagnify handler:^(NSEvent* event) {
-            if (!panel.isVisible || !showOverlay())
+            if (!panel.isVisible || !showOverlay() || !mouseHitsRbx(rbxId))
                 return;
             if (!radarContainsPoint(view.bounds, radarPoint()))
                 return;
             radarPinch(event.magnification);
         }];
         [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskScrollWheel handler:^(NSEvent* event) {
-            if (!panel.isVisible || !showOverlay())
+            if (!panel.isVisible || !showOverlay() || !mouseHitsRbx(rbxId))
                 return;
             if (!radarContainsPoint(view.bounds, radarPoint()))
                 return;
