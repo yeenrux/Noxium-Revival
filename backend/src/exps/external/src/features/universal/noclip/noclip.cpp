@@ -19,11 +19,10 @@ static void update(uintptr_t inst, std::unordered_map<uintptr_t, uintptr_t>& sav
             uint8_t flags = 0;
             if (memory::valid(primitive) && memory::read(primitive + Offsets::Primitive::Flags, &flags, sizeof(flags))) {
                 if (flags & Offsets::PrimitiveFlags::CanCollide) {
-                    saved[child] = primitive;
+                    saved.try_emplace(child, primitive);
+                    flags &= ~Offsets::PrimitiveFlags::CanCollide;
+                    memory::write(primitive + Offsets::Primitive::Flags, flags);
                 }
-
-                flags &= ~Offsets::PrimitiveFlags::CanCollide;
-                memory::write(primitive + Offsets::Primitive::Flags, flags);
             }
         }
         update(child, saved);
@@ -69,7 +68,7 @@ int run(bool background) {
                 rst(saved);
             wasOn = false;
             character = 0;
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
             continue;
         }
 
@@ -83,6 +82,7 @@ int run(bool background) {
 
         if (memory::valid(character))
             update(character, saved);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
 
     rst(saved);

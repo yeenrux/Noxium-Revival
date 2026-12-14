@@ -11,13 +11,14 @@ int run(bool) {
             if (wasOn)
                 reset();
             wasOn = api::current()->flying;
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
             continue;
         }
 
         wasOn = true;
         if (!update())
             reset();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 
     reset();

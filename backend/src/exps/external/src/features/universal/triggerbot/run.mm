@@ -61,8 +61,7 @@ int run(bool) {
     CGEventRef up = nullptr;
     while (true) {
         bool menu = false;
-        if (!api::ready() || !localplayer::menuIsOpened(menu) || menu ||
-            !features::on(features::Name::Triggerbot)) {
+        if (!api::ready() || !features::on(features::Name::Triggerbot)) {
             if (up) {
                 post(up);
                 CFRelease(up);
@@ -70,7 +69,19 @@ int run(bool) {
             }
             seen = 0;
             next = {};
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            continue;
+        }
+
+        if (!localplayer::menuIsOpened(menu) || menu) {
+            if (up) {
+                post(up);
+                CFRelease(up);
+                up = nullptr;
+            }
+            seen = 0;
+            next = {};
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
             continue;
         }
 
@@ -121,8 +132,10 @@ int run(bool) {
         }
 
         CGEventRef event = CGEventCreate(nullptr);
-        if (!event)
+        if (!event) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
             continue;
+        }
         CGPoint position = CGEventGetLocation(event);
         CFRelease(event);
 

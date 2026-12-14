@@ -381,7 +381,7 @@ int run(bool background) {
                 last = -1;
                 color0 = -1;
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
             continue;
         }
         if (!Offsets::FastClusterEntity::VTableRva) {
@@ -396,14 +396,14 @@ int run(bool background) {
                 on = false;
                 last = -1;
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
             continue;
         }
 
         on = true;
         uptr base = memory::base();
         if (!base) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
             continue;
         }
         setOcc(true);
@@ -465,7 +465,7 @@ int run(bool background) {
         last = style;
         color0 = color;
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
 
     reset();

@@ -36,7 +36,7 @@ bool set(float x, float z, float speed) {
 int run(bool) {
     while (true) {
         if (!api::ready() || !config::current().velocityspeed.enabled || features::on(features::Name::Freecam)) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
             continue;
         }
 
@@ -48,6 +48,7 @@ int run(bool) {
         float z = focused && input::key(settings.fly.forward);
         z -= focused && input::key(settings.fly.back);
         set(x, z, settings.velocityspeed.speed);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 }
 

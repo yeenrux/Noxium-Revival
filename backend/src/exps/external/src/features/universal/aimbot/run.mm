@@ -15,14 +15,14 @@ int run(bool) {
             if (!api::ready() || !features::on(features::Name::Aimbot)) {
                 silentReset();
                 target = 0;
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                std::this_thread::sleep_for(std::chrono::milliseconds(25));
                 continue;
             }
 
             if (!localplayer::menuIsOpened(menu) || menu) {
                 silentPause();
                 target = 0;
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
                 continue;
             }
 
@@ -39,16 +39,14 @@ int run(bool) {
             // if the trigger keybind is being held down, then we will keep aiming at the target's selected bodypart until the trigger is released
             if ((silent || input::focused()) && held) {
                 bool mouse = config::current().aimbot.mode == "Mouse";
-                bool aimed;
                 if (silent)
-                    aimed = silentMode(memory::base(), target);
+                    silentMode(memory::base(), target);
                 else if (mouse)
-                    aimed = mouseMode(memory::base(), target);
+                    mouseMode(memory::base(), target);
                 else
-                    aimed = cameraMode(memory::base(), target);
+                    cameraMode(memory::base(), target);
 
-                if (!aimed || mouse || silent)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
             } else {
                 silentReset();
                 target = 0;

@@ -35,7 +35,7 @@ int run(bool) {
         }
         if (!api::ready() || !features::on(features::Name::Infjump)) {
             end = {};
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
             continue;
         }
 
@@ -44,22 +44,28 @@ int run(bool) {
 
         if (!focused) {
             end = {};
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
             continue;
         }
 
         if (input::pressed(49)) { // space
 
             local = localplayer::get();
-            if (!memory::valid(local.humanoid) || !memory::valid(local.primitive))
+            if (!memory::valid(local.humanoid) || !memory::valid(local.primitive)) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
                 continue;
+            }
 
             speed = velocity(local);
             end = std::chrono::steady_clock::now() + std::chrono::milliseconds(34);
         }
 
-        if (now < end)
+        if (now < end) {
             jump(local, speed);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
     }
 }
 
