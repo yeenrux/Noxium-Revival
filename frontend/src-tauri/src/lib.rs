@@ -867,6 +867,7 @@ const safeCssFunctions: &[&str] = &[
     "color",
     "color-mix",
     "calc",
+    "cubic-bezier",
     "var",
 ];
 
@@ -922,13 +923,83 @@ fn validate_theme_components(value: &serde_json::Value, path: &str) -> Result<()
         serde_json::Value::String(text) if safe_css_value(text) => Ok(()),
         serde_json::Value::Object(table) => {
             for (key, entry) in table {
-                validate_theme_components(entry, &format!("{path}.{key}"))?;
+                if path == "components" && key == "styles" {
+                    validate_component_styles(entry)?;
+                } else {
+                    validate_theme_components(entry, &format!("{path}.{key}"))?;
+                }
             }
             Ok(())
         }
         serde_json::Value::Number(_) | serde_json::Value::Bool(_) | serde_json::Value::Null => Ok(()),
         _ => Err(format!("{path} has a value that is not allowed")),
     }
+}
+
+fn safe_class_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 200
+        && name.is_ascii()
+        && !name.chars().any(|character| {
+            character.is_ascii_control() || character.is_whitespace() || ";{}\\\"'<>`".contains(character)
+        })
+}
+
+fn validate_style_scalars(value: &serde_json::Value, path: &str) -> Result<(), String> {
+    let table = value.as_object().ok_or_else(|| format!("{path} must be an object"))?;
+    for (key, entry) in table {
+        let allowed = safe_css_key(key)
+            && match entry {
+                serde_json::Value::String(text) => safe_css_value(text),
+                serde_json::Value::Number(_) => true,
+                _ => false,
+            };
+        if !allowed {
+            return Err(format!("{path}.{key} has a value that is not allowed"));
+        }
+    }
+    Ok(())
+}
+
+fn validate_component_styles(value: &serde_json::Value) -> Result<(), String> {
+    let list = value.as_array().ok_or("components.styles must be an array")?;
+    if list.len() > 512 {
+        return Err("components.styles has too many entries".into());
+    }
+    for (index, item) in list.iter().enumerate() {
+        let path = format!("components.styles[{index}]");
+        let item = item.as_object().ok_or_else(|| format!("{path} must be an object"))?;
+        let tag_ok = item
+            .get("tag")
+            .and_then(|tag| tag.as_str())
+            .is_some_and(|tag| safe_css_key(tag) && tag.starts_with(|character: char| character.is_ascii_lowercase()));
+        if !tag_ok {
+            return Err(format!("{path}.tag has a value that is not allowed"));
+        }
+        let classes_ok = item
+            .get("classes")
+            .and_then(|classes| classes.as_array())
+            .is_some_and(|classes| {
+                !classes.is_empty() && classes.len() <= 64 && classes.iter().all(|name| name.as_str().is_some_and(safe_class_name))
+            });
+        if !classes_ok {
+            return Err(format!("{path}.classes has a value that is not allowed"));
+        }
+        validate_theme_table(item.get("props"), &format!("{path}.props"))?;
+        if let Some(states) = item.get("states") {
+            let states = states.as_object().ok_or_else(|| format!("{path}.states must be an object"))?;
+            for (kind, state) in states {
+                if !safe_css_key(kind) {
+                    return Err(format!("{path}.states.{kind} has a value that is not allowed"));
+                }
+                validate_style_scalars(state, &format!("{path}.states.{kind}"))?;
+            }
+        }
+        if let Some(base) = item.get("base") {
+            validate_style_scalars(base, &format!("{path}.base"))?;
+        }
+    }
+    Ok(())
 }
 
 fn validate_theme_values(theme: &serde_json::Value) -> Result<(), String> {
@@ -1423,6 +1494,24 @@ mod tests {
         assert!(validate_theme_values(&theme).is_err());
         let theme = serde_json::json!({ "colors": { "accent": "#2349b8" }, "components": { "background": { "border": "linear-gradient(red, blue)" } } });
         assert!(validate_theme_values(&theme).is_ok());
+    }
+
+    #[test]
+    fn accepts_component_styles_and_blocks_injected_ones() {
+        let good = serde_json::json!({ "components": { "styles": [{
+            "tag": "span",
+            "classes": ["text-xs", "text-text-white/60", "w-[calc(100%-2px)]"],
+            "props": { "color": "#ff0000", "transition": "all 300ms cubic-bezier(0.25, 0.1, 0.25, 1) 0ms" },
+            "states": { "hover": { "bg": "linear-gradient(180deg, #fff 0%, #000 100%)", "scale": 1.05 } },
+            "base": { "fill": "rgba(0, 0, 0, 0)", "borderWidth": 2 }
+        }] } });
+        assert!(validate_theme_values(&good).is_ok());
+        let bad_prop = serde_json::json!({ "components": { "styles": [{ "tag": "span", "classes": ["a"], "props": { "color": "url(x)" } }] } });
+        assert!(validate_theme_values(&bad_prop).is_err());
+        let bad_class = serde_json::json!({ "components": { "styles": [{ "tag": "span", "classes": ["a{}"], "props": { "color": "red" } }] } });
+        assert!(validate_theme_values(&bad_class).is_err());
+        let bad_tag = serde_json::json!({ "components": { "styles": [{ "tag": "span}", "classes": ["a"], "props": { "color": "red" } }] } });
+        assert!(validate_theme_values(&bad_tag).is_err());
     }
 
     #[test]

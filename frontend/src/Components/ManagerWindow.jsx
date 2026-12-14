@@ -2,18 +2,27 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IconArrowBack } from "@tabler/icons-react";
 import { notify } from "../utils/notifications";
-import { applyThemeTokens, applyActiveTheme, reapplyActiveTheme } from "../utils/themeTokens";
+import { applyThemeTokens, applyActiveTheme, reapplyActiveTheme, resolveToken, isTokenGradient, isGradient } from "../utils/themeTokens";
 import { setSetting, getSetting } from "../utils/layoutStore";
 import { Divider } from "./Divider";
 import { Dropdown } from "./Dropdown";
 import { Modal } from "./Modal";
 import { SwapTitle } from "./SwapTitle";
 import { Stack, clearComponentOverrides } from "./FeatureGrid";
+import { exportComponentStyles, loadComponentStyles } from "../utils/componentStyles";
 import { TextField } from "./TextField";
 import { ThemePreview } from "./ThemePreview";
 import { colorsGallery, colorsSection, componentPreviewSection, componentPropertiesSection, makeComponentsSection, makeManagerSections } from "../utils/features";
 
 const noop = () => {};
+
+const withStyles = (components) => {
+    const next = { ...(components ?? {}) };
+    const styles = exportComponentStyles();
+    if (styles.length) next.styles = styles;
+    else delete next.styles;
+    return next;
+};
 const stubs = { read: () => undefined, write: noop, flag: () => false, ctx: { binds: {}, openToggleMenu: noop, openResetMenu: noop } };
 
 const width = 512 * 3;
@@ -80,6 +89,7 @@ export function ManagerWindow({ open, onClose, onAction }) {
                 try {
                     const theme = JSON.parse(raw.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, ""));
                     setLoadedTheme(theme);
+                    loadComponentStyles(theme.components?.styles);
                     setThemeName(theme.name || "Unnamed");
                     setThemeAuthor(theme.author || "");
                     const base = {};
@@ -105,16 +115,21 @@ export function ManagerWindow({ open, onClose, onAction }) {
                     const windowRules = [];
                     const tabRules = [];
                     let ring = "";
-                    const asLayer = (value) => (/gradient\(/i.test(value) ? value : `linear-gradient(${value}, ${value})`);
-                    const strokeGradient = /gradient\(/i.test(stroke ?? "");
+                    const asLayer = (v) => {
+                        const value = resolveToken(v);
+                        if (isGradient(value) || value?.startsWith("var(--background-image-")) return value;
+                        return `linear-gradient(${value}, ${value})`;
+                    };
+                    const strokeGradient = isGradient(stroke) || isTokenGradient(stroke);
                     if (bg) tabRules.push(`background-image: ${asLayer(bg)} !important;`);
                     if (strokeGradient) {
+                        const strokeVal = resolveToken(stroke);
                         windowRules.push("border-color: transparent !important;");
                         windowRules.push("overflow: visible !important;");
-                        ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${stroke}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
+                        ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${strokeVal}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
                         if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
                     } else {
-                        if (stroke) windowRules.push(`border-color: ${stroke} !important;`);
+                        if (stroke) windowRules.push(`border-color: ${resolveToken(stroke)} !important;`);
                         if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
                     }
                     if (windowRules.length || tabRules.length) {
@@ -275,6 +290,7 @@ export function ManagerWindow({ open, onClose, onAction }) {
                         for (const [name, value] of Object.entries(overrideColors)) tokens[`--color-${name}`] = value;
                         for (const [name, value] of Object.entries(overrideGradients)) tokens[`--background-image-${name}`] = value;
                         const overrideCount = Object.keys(overrideColors).length + Object.keys(overrideGradients).length;
+                        loadComponentStyles(theme.components?.styles);
                         applyActiveTheme(tokens);
                         
                         const bg = theme.components?.background?.background;
@@ -282,20 +298,25 @@ export function ManagerWindow({ open, onClose, onAction }) {
                         const windowRules = [];
                         const tabRules = [];
                         let ring = "";
-                        const asLayer = (value) => (/gradient\(/i.test(value) ? value : `linear-gradient(${value}, ${value})`);
-                        const strokeGradient = /gradient\(/i.test(stroke ?? "");
+                        const asLayer = (v) => {
+                            const value = resolveToken(v);
+                            if (isGradient(value) || value?.startsWith("var(--background-image-")) return value;
+                            return `linear-gradient(${value}, ${value})`;
+                        };
+                        const strokeGradient = isGradient(stroke) || isTokenGradient(stroke);
 
                         if (bg) {
                             tabRules.push(`background-image: ${asLayer(bg)} !important;`);
                         }
 
                         if (strokeGradient) {
+                            const strokeVal = resolveToken(stroke);
                             windowRules.push("border-color: transparent !important;");
                             windowRules.push("overflow: visible !important;");
-                            ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${stroke}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
+                            ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${strokeVal}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
                             if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
                         } else {
-                            if (stroke) windowRules.push(`border-color: ${stroke} !important;`);
+                            if (stroke) windowRules.push(`border-color: ${resolveToken(stroke)} !important;`);
                             if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
                         }
 
@@ -348,7 +369,7 @@ export function ManagerWindow({ open, onClose, onAction }) {
                                 if (baseTokens[k] !== v) overrideGradients[name] = v;
                             }
                         }
-                        const components = { ...(loadedTheme.components ?? {}) };
+                        const components = withStyles(loadedTheme.components);
                         if (windowPaint.bg || windowPaint.stroke) {
                             components.background = {
                                 ...(windowPaint.bg ? { background: windowPaint.bg } : {}),
@@ -392,20 +413,25 @@ export function ManagerWindow({ open, onClose, onAction }) {
                                     const windowRules = [];
                                     const tabRules = [];
                                     let ring = "";
-                                    const asLayer = (value) => (/gradient\(/i.test(value) ? value : `linear-gradient(${value}, ${value})`);
-                                    const strokeGradient = /gradient\(/i.test(stroke ?? "");
+                                    const asLayer = (v) => {
+                                        const value = resolveToken(v);
+                                        if (isGradient(value) || value?.startsWith("var(--background-image-")) return value;
+                                        return `linear-gradient(${value}, ${value})`;
+                                    };
+                                    const strokeGradient = isGradient(stroke) || isTokenGradient(stroke);
 
                                     if (bg) {
                                         tabRules.push(`background-image: ${asLayer(bg)} !important;`);
                                     }
 
                                     if (strokeGradient) {
+                                        const strokeVal = resolveToken(stroke);
                                         windowRules.push("border-color: transparent !important;");
                                         windowRules.push("overflow: visible !important;");
-                                        ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${stroke}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
+                                        ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${strokeVal}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
                                         if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
                                     } else {
-                                        if (stroke) windowRules.push(`border-color: ${stroke} !important;`);
+                                        if (stroke) windowRules.push(`border-color: ${resolveToken(stroke)} !important;`);
                                         if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
                                     }
 
@@ -438,7 +464,7 @@ export function ManagerWindow({ open, onClose, onAction }) {
                     if (baseTokens[k] !== v) overrideGradients[name] = v;
                 }
             }
-            const components = { ...(loadedTheme.components ?? {}) };
+            const components = withStyles(loadedTheme.components);
             if (windowPaint.bg || windowPaint.stroke) {
                 components.background = {
                     ...(windowPaint.bg ? { background: windowPaint.bg } : {}),
@@ -481,20 +507,25 @@ export function ManagerWindow({ open, onClose, onAction }) {
                         const windowRules = [];
                         const tabRules = [];
                         let ring = "";
-                        const asLayer = (value) => (/gradient\(/i.test(value) ? value : `linear-gradient(${value}, ${value})`);
-                        const strokeGradient = /gradient\(/i.test(stroke ?? "");
+                        const asLayer = (v) => {
+                            const value = resolveToken(v);
+                            if (isGradient(value) || value?.startsWith("var(--background-image-")) return value;
+                            return `linear-gradient(${value}, ${value})`;
+                        };
+                        const strokeGradient = isGradient(stroke) || isTokenGradient(stroke);
 
                         if (bg) {
                             tabRules.push(`background-image: ${asLayer(bg)} !important;`);
                         }
 
                         if (strokeGradient) {
+                            const strokeVal = resolveToken(stroke);
                             windowRules.push("border-color: transparent !important;");
                             windowRules.push("overflow: visible !important;");
-                            ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${stroke}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
+                            ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${strokeVal}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
                             if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
                         } else {
-                            if (stroke) windowRules.push(`border-color: ${stroke} !important;`);
+                            if (stroke) windowRules.push(`border-color: ${resolveToken(stroke)} !important;`);
                             if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
                         }
 
@@ -600,7 +631,7 @@ export function ManagerWindow({ open, onClose, onAction }) {
                     if (baseTokens[k] !== v) overrideGradients[name] = v;
                 }
             }
-            const components = { ...(loadedTheme.components ?? {}) };
+            const components = withStyles(loadedTheme.components);
             if (windowPaint.bg || windowPaint.stroke) {
                 components.background = {
                     ...(windowPaint.bg ? { background: windowPaint.bg } : {}),
@@ -642,20 +673,25 @@ export function ManagerWindow({ open, onClose, onAction }) {
                         const windowRules = [];
                         const tabRules = [];
                         let ring = "";
-                        const asLayer = (value) => (/gradient\(/i.test(value) ? value : `linear-gradient(${value}, ${value})`);
-                        const strokeGradient = /gradient\(/i.test(stroke ?? "");
+                        const asLayer = (v) => {
+                            const value = resolveToken(v);
+                            if (isGradient(value) || value?.startsWith("var(--background-image-")) return value;
+                            return `linear-gradient(${value}, ${value})`;
+                        };
+                        const strokeGradient = isGradient(stroke) || isTokenGradient(stroke);
 
                         if (bg) {
                             tabRules.push(`background-image: ${asLayer(bg)} !important;`);
                         }
 
                         if (strokeGradient) {
+                            const strokeVal = resolveToken(stroke);
                             windowRules.push("border-color: transparent !important;");
                             windowRules.push("overflow: visible !important;");
-                            ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${stroke}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
+                            ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${strokeVal}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
                             if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
                         } else {
-                            if (stroke) windowRules.push(`border-color: ${stroke} !important;`);
+                            if (stroke) windowRules.push(`border-color: ${resolveToken(stroke)} !important;`);
                             if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
                         }
 
@@ -690,27 +726,32 @@ export function ManagerWindow({ open, onClose, onAction }) {
     useEffect(() => () => clearTimeout(hideTimer.current), []);
 
     useEffect(() => {
-        if (!hidden || closing) return;
+        if (!hidden) return;
         const cleanup = applyThemeTokens(tokenOverrides);
         return () => {
             if (!exitingEditorRef.current) cleanup();
         };
-    }, [tokenOverrides, closing, hidden]);
+    }, [tokenOverrides, hidden]);
 
     useEffect(() => {
         const rules = [];
         let ring = "";
-        const asLayer = (value) => (/gradient\(/i.test(value) ? value : `linear-gradient(${value}, ${value})`);
-        const strokeGradient = /gradient\(/i.test(windowPaint.stroke ?? "");
+        const asLayer = (v) => {
+            const value = resolveToken(v, tokenOverrides);
+            if (isGradient(value) || value?.startsWith("var(--background-image-") || value?.startsWith("var(--gradient-")) return value;
+            return `linear-gradient(${value}, ${value})`;
+        };
+        const strokeGradient = isGradient(windowPaint.stroke) || isTokenGradient(windowPaint.stroke, tokenOverrides);
         const windowEl = document.querySelector("[data-window]");
 
         if (strokeGradient) {
+            const strokeVal = resolveToken(windowPaint.stroke, tokenOverrides);
             rules.push("border-color: transparent !important;");
             rules.push("overflow: visible !important;");
-            ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${windowPaint.stroke}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
+            ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${strokeVal}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
             if (windowPaint.bg) rules.push(`background-image: ${asLayer(windowPaint.bg)} !important;`);
         } else {
-            if (windowPaint.stroke) rules.push(`border-color: ${windowPaint.stroke} !important;`);
+            if (windowPaint.stroke) rules.push(`border-color: ${resolveToken(windowPaint.stroke, tokenOverrides)} !important;`);
             if (windowPaint.bg) rules.push(`background-image: ${asLayer(windowPaint.bg)} !important;`);
         }
 
@@ -723,7 +764,7 @@ export function ManagerWindow({ open, onClose, onAction }) {
         style.textContent = `[data-window][data-window] { ${rules.join(" ")} } ${ring}`;
         document.head.appendChild(style);
         return () => style.remove();
-    }, [windowPaint]);
+    }, [windowPaint, tokenOverrides]);
 
     useEffect(() => {
         if (!mounted) {

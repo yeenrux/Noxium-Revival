@@ -11,7 +11,8 @@ import { allTabs, initialTabState, isOpenInGroup, tabReducer, visibleOpenIds } f
 import { searchIndex } from "./utils/searchIndex";
 import { bindings, importConfig, readAll, resetAll, resetFeatureDefaults, send, subscribe } from "./utils/backend";
 import { getSetting, loadLayout, setPanelState, setSetting } from "./utils/layoutStore";
-import { applyActiveTheme } from "./utils/themeTokens";
+import { applyActiveTheme, resolveToken, isTokenGradient, isGradient } from "./utils/themeTokens";
+import { loadComponentStyles } from "./utils/componentStyles";
 import { topLevelToggleKeys } from "./utils/features";
 import { notify } from "./utils/notifications";
 import { setShift } from "./utils/shiftState";
@@ -135,27 +136,32 @@ function App() {
           for (const [k, v] of Object.entries(theme.overrides?.colors ?? {})) overrides[`--color-${k}`] = v;
           for (const [k, v] of Object.entries(theme.overrides?.gradients ?? {})) overrides[`--background-image-${k}`] = v;
           applyActiveTheme(overrides);
-
+          loadComponentStyles(theme.components?.styles);
           const bg = theme.components?.background?.background;
           const stroke = theme.components?.background?.border;
           document.querySelectorAll("style[data-active-theme-window]").forEach((s) => s.remove());
           const windowRules = [];
           const tabRules = [];
           let ring = "";
-          const asLayer = (value) => (/gradient\(/i.test(value) ? value : `linear-gradient(${value}, ${value})`);
-          const strokeGradient = /gradient\(/i.test(stroke ?? "");
+          const asLayer = (v) => {
+            const value = resolveToken(v, overrides);
+            if (isGradient(value) || value?.startsWith("var(--background-image-") || value?.startsWith("var(--gradient-")) return value;
+            return `linear-gradient(${value}, ${value})`;
+          };
+          const strokeGradient = isGradient(stroke) || isTokenGradient(stroke, overrides);
 
           if (bg) {
             tabRules.push(`background-image: ${asLayer(bg)} !important;`);
           }
 
           if (strokeGradient) {
+            const strokeVal = resolveToken(stroke, overrides);
             windowRules.push("border-color: transparent !important;");
             windowRules.push("overflow: visible !important;");
-            ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${stroke}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
+            ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${strokeVal}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
             if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
           } else {
-            if (stroke) windowRules.push(`border-color: ${stroke} !important;`);
+            if (stroke) windowRules.push(`border-color: ${resolveToken(stroke, overrides)} !important;`);
             if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
           }
 
