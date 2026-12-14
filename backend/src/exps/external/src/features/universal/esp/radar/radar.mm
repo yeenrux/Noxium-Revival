@@ -399,9 +399,20 @@ extern "C" void drawRadar(NSRect bounds) {
         for (const auto& blip : snap.blips) {
             if (!blip.onRadar || config::current().text("radar", "target_display") != "2D_Dot")
                 continue;
-            NSPoint p = NSMakePoint(center.x + blip.at.x * scale, center.y + blip.at.y * scale);
-            if (!NSPointInRect(p, clip))
+            if (!std::isfinite(blip.at.x) || !std::isfinite(blip.at.y))
                 continue;
+            float r = blip.local ? 4.5f : 3.8f;
+            float x = blip.at.x, y = blip.at.y;
+            if (circle) {
+                double len = std::hypot(static_cast<double>(x), static_cast<double>(y));
+                double max = std::max(0.0f, scale - r - 2.5f) / scale;
+                if (len > max && len > 0) { x = static_cast<float>(x * max / len); y = static_cast<float>(y * max / len); }
+            } else {
+                x = std::clamp(x, -1.0f, 1.0f);
+                y = std::clamp(y, -1.0f, 1.0f);
+            }
+            NSPoint p = NSMakePoint(center.x + x * scale, center.y + y * scale);
+            if (!circle && !NSPointInRect(p, clip)) continue;
             float stem = blip.height * 14.0f;
             NSBezierPath* line = [NSBezierPath bezierPath];
             [line moveToPoint:p];
@@ -410,7 +421,6 @@ extern "C" void drawRadar(NSRect bounds) {
             [[NSColor colorWithSRGBRed:blip.color[0] green:blip.color[1] blue:blip.color[2] alpha:0.8] setStroke];
             [line stroke];
 
-            float r = blip.local ? 4.5f : 3.8f;
             NSBezierPath* ring = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(p.x - r - 1.5f, p.y - r - 1.5f, (r + 1.5f) * 2, (r + 1.5f) * 2)];
             [[NSColor colorWithWhite:0 alpha:0.85] setFill];
             [ring fill];

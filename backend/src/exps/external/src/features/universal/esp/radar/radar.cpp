@@ -186,8 +186,6 @@ Snapshot update(uintptr_t base) {
                 blip.depth = 0;
             } else {
                 blip.at = toMap(dx, dz, fx, fz, rx, rz, range);
-                blip.at.x = std::clamp(blip.at.x, -1.0f, 1.0f);
-                blip.at.y = std::clamp(blip.at.y, -1.0f, 1.0f);
                 blip.depth = std::sqrt(dx * dx + dz * dz);
             }
             out.blips.push_back(blip);
@@ -242,8 +240,6 @@ Snapshot update(uintptr_t base) {
                             continue;
                     } else {
                         blip.at = toMap(dx, dz, fx, fz, rx, rz, range);
-                        blip.at.x = std::clamp(blip.at.x, -1.0f, 1.0f);
-                        blip.at.y = std::clamp(blip.at.y, -1.0f, 1.0f);
                         blip.depth = std::sqrt(dx * dx + dz * dz);
                     }
                     out.blips.push_back(blip);
