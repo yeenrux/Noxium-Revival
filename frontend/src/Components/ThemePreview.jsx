@@ -10,7 +10,7 @@ const panelHeight = 320;
 const previewValues = { "nav-combat.hitboxExpander": true };
 const previewLayout = [["aimbotGroup", "whitelistGroup"], ["hitboxGroup", "triggerbotGroup"]];
 
-export function ThemePreview({ fitWidth = false, interactive = false, tokens = {}, bg, stroke }) {
+export function ThemePreview({ fitWidth = false, interactive = false, tokens = {}, bg, stroke, author, name }) {
     const ref = useRef(null);
     const [box, setBox] = useState({ width: 0, height: 0 });
     const [values, setValues] = useState(previewValues);
@@ -80,6 +80,12 @@ export function ThemePreview({ fitWidth = false, interactive = false, tokens = {
                     </span>
                 </section>
             </div>
+            {name && (
+                <div className="absolute bottom-0 right-1.5 z-10 text-[.75rem] font-medium text-text-white/40">
+                    {name.toLowerCase()}
+                    {author && author.toLowerCase() !== "noxium" && ` | @${author.toLowerCase()}`}
+                </div>
+            )}
         </div>
     );
 }

@@ -28,6 +28,14 @@ const nextConfigName = (names) => {
   return `New Config (${number})`;
 };
 
+const currentConfigContents = async () => {
+  try {
+    return JSON.stringify(await readAll(), null, 4);
+  } catch {
+    return invoke("read_external_config");
+  }
+};
+
 const keyboardKeyNames = {
   Space: "space",
   Tab: "tab",
@@ -111,9 +119,68 @@ function App() {
   const [detached, setDetached] = useState([]);
   const [savePrompt, setSavePrompt] = useState(null);
   const [resetConfirm, setResetConfirm] = useState(false);
+  const [configAction, setConfigAction] = useState(null);
   const [managerOpen, setManagerOpen] = useState(false);
   const managerOpenRef = useRef(false);
   managerOpenRef.current = managerOpen;
+
+  const loadTheme = useCallback((identifier) => {
+    invoke("load_theme", { identifier })
+      .then((raw) => {
+        try {
+          const theme = JSON.parse(raw.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, ""));
+          const overrides = {};
+          for (const [k, v] of Object.entries(theme.colors ?? {})) overrides[`--color-${k}`] = v;
+          for (const [k, v] of Object.entries(theme.gradients ?? {})) overrides[`--background-image-${k}`] = v;
+          for (const [k, v] of Object.entries(theme.overrides?.colors ?? {})) overrides[`--color-${k}`] = v;
+          for (const [k, v] of Object.entries(theme.overrides?.gradients ?? {})) overrides[`--background-image-${k}`] = v;
+          applyActiveTheme(overrides);
+
+          const bg = theme.components?.background?.background;
+          const stroke = theme.components?.background?.border;
+          document.querySelectorAll("style[data-active-theme-window]").forEach((s) => s.remove());
+          const windowRules = [];
+          const tabRules = [];
+          let ring = "";
+          const asLayer = (value) => (/gradient\(/i.test(value) ? value : `linear-gradient(${value}, ${value})`);
+          const strokeGradient = /gradient\(/i.test(stroke ?? "");
+
+          if (bg) {
+            tabRules.push(`background-image: ${asLayer(bg)} !important;`);
+          }
+
+          if (strokeGradient) {
+            windowRules.push("border-color: transparent !important;");
+            windowRules.push("overflow: visible !important;");
+            ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${stroke}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
+            if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
+          } else {
+            if (stroke) windowRules.push(`border-color: ${stroke} !important;`);
+            if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
+          }
+
+          if (windowRules.length || tabRules.length) {
+            const style = document.createElement("style");
+            style.dataset.activeThemeWindow = "";
+            const windowCss = windowRules.length ? `[data-window][data-window] { ${windowRules.join(" ")} } ${ring}` : "";
+            const tabCss = tabRules.length ? `[data-tab-shell] { ${tabRules.join(" ")} }` : "";
+            style.textContent = `${windowCss} ${tabCss}`;
+            document.head.appendChild(style);
+          }
+        } catch (err) {
+          console.error("theme parse failed", err);
+          if (identifier !== "noxium-dark") loadTheme("noxium-dark");
+        }
+      })
+      .catch((err) => {
+        console.error("theme load failed", err);
+        if (identifier !== "noxium-dark") {
+          setSetting("activeTheme", "noxium-dark");
+          loadTheme("noxium-dark");
+        }
+      });
+  }, []);
+
   const detachCounter = useRef(0);
   const [focusRequest, setFocusRequest] = useState(null);
   const configPicker = useRef(null);
@@ -163,54 +230,11 @@ function App() {
     loadLayout().then(() => {
       const stored = Object.fromEntries(Object.entries(savedSettings).map(([key, [name, fallback]]) => [key, getSetting(name, fallback)]));
       setValues((current) => ({ ...current, ...stored }));
+
       const activeTheme = getSetting("activeTheme", "noxium-dark");
-      invoke("load_theme", { identifier: activeTheme })
-        .then((raw) => {
-          try {
-            const theme = JSON.parse(raw.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, ""));
-            const overrides = {};
-            for (const [k, v] of Object.entries(theme.colors ?? {})) overrides[`--color-${k}`] = v;
-            for (const [k, v] of Object.entries(theme.gradients ?? {})) overrides[`--background-image-${k}`] = v;
-            for (const [k, v] of Object.entries(theme.overrides?.colors ?? {})) overrides[`--color-${k}`] = v;
-            for (const [k, v] of Object.entries(theme.overrides?.gradients ?? {})) overrides[`--background-image-${k}`] = v;
-            applyActiveTheme(overrides);
-
-            const bg = theme.components?.background?.background;
-            const stroke = theme.components?.background?.border;
-            document.querySelectorAll("style[data-active-theme-window]").forEach((s) => s.remove());
-            const windowRules = [];
-            const tabRules = [];
-            let ring = "";
-            const asLayer = (value) => (/gradient\(/i.test(value) ? value : `linear-gradient(${value}, ${value})`);
-            const strokeGradient = /gradient\(/i.test(stroke ?? "");
-
-            if (bg) {
-              tabRules.push(`background-image: ${asLayer(bg)} !important;`);
-            }
-
-            if (strokeGradient) {
-              windowRules.push("border-color: transparent !important;");
-              windowRules.push("overflow: visible !important;");
-              ring = `[data-window][data-window]::after { content: ""; position: absolute; inset: calc(var(--window-border, 2px) * -1); z-index: 1; box-sizing: border-box; padding: var(--window-border, 2px); border-radius: inherit; pointer-events: none; background: ${stroke}; background-origin: border-box; background-clip: border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }`;
-              if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
-            } else {
-              if (stroke) windowRules.push(`border-color: ${stroke} !important;`);
-              if (bg) windowRules.push(`background-image: ${asLayer(bg)} !important;`);
-            }
-
-            if (windowRules.length || tabRules.length) {
-              const style = document.createElement("style");
-              style.dataset.activeThemeWindow = "";
-              const windowCss = windowRules.length ? `[data-window][data-window] { ${windowRules.join(" ")} } ${ring}` : "";
-              const tabCss = tabRules.length ? `[data-tab-shell] { ${tabRules.join(" ")} }` : "";
-              style.textContent = `${windowCss} ${tabCss}`;
-              document.head.appendChild(style);
-            }
-          } catch {}
-        })
-        .catch(() => {});
+      loadTheme(activeTheme);
     });
-  }, []);
+  }, [loadTheme]);
 
   const applySnapshot = useCallback((data, force = false) => {
     const now = Date.now();
@@ -346,19 +370,35 @@ function App() {
     const imported = savePrompt.contents;
     setSavePrompt(null);
     try {
-      let contents = imported;
-      if (contents === undefined) {
-        try {
-          contents = JSON.stringify(await readAll(), null, 4);
-        } catch {
-          contents = await invoke("read_external_config");
-        }
-      }
+      const contents = imported ?? await currentConfigContents();
       await invoke("save_config", { name, contents });
       window.dispatchEvent(new Event("noxium-saved-configs"));
     } catch (error) {
       notify({
         title: "config save failed",
+        message: error instanceof Error ? error.message : String(error),
+        error,
+      });
+    }
+  };
+
+  const confirmConfigAction = async () => {
+    if (!configAction) return;
+    const { kind, name } = configAction;
+    setConfigAction(null);
+    try {
+      if (kind === "delete") {
+        await invoke("delete_saved_config", { name });
+        setValue("nav-settings.active config", "none");
+        window.dispatchEvent(new Event("noxium-saved-configs"));
+        notify({ title: "config deleted", message: name });
+        return;
+      }
+      await invoke("overwrite_saved_config", { name, contents: await currentConfigContents() });
+      notify({ title: "config overwritten", message: name });
+    } catch (error) {
+      notify({
+        title: kind === "delete" ? "config delete failed" : "config overwrite failed",
         message: error instanceof Error ? error.message : String(error),
         error,
       });
@@ -403,6 +443,19 @@ function App() {
       }
       return;
     }
+    if (id === "overwriteConfig" || id === "deleteConfig") {
+      const name = values["nav-settings.active config"];
+      if (!name || name === "none") {
+        notify({
+          title: "no active config",
+          message: "select a config in active config first",
+          error: true,
+        });
+        return;
+      }
+      setConfigAction({ kind: id === "deleteConfig" ? "delete" : "overwrite", name, host });
+      return;
+    }
     if (id === "openNoxFolder") {
       try {
         await openPath(await invoke("noxium_directory"));
@@ -433,6 +486,17 @@ function App() {
     if (id !== "resetSettings") return;
     setResetConfirm(true);
   }, [applySnapshot, setValue, values]);
+
+  const handleManagerAction = useCallback((id, data) => {
+    if (id === "themeDeleted") {
+      const activeTheme = getSetting("activeTheme");
+      if (activeTheme === data) {
+        setSetting("activeTheme", "noxium-dark");
+        loadTheme("noxium-dark");
+      }
+    }
+  }, [loadTheme]);
+
   const registry = useRef(new Map());
   const panelCloseRequest = useRef(null);
   const registerPanelCloseRequest = useCallback((handler) => {
@@ -560,6 +624,7 @@ function App() {
     let stopCommand = null;
     let stopped = false;
     let commandHeld = false;
+    let commandTimer;
     let lastPoint = null;
     const ghosted = new Set();
     const outermostSolid = (element) => {
@@ -655,12 +720,16 @@ function App() {
       else stopHover = stop;
     });
     listen("noxium-command", ({ payload }) => {
-      commandHeld = Boolean(payload);
-      if (!commandHeld) {
+      clearTimeout(commandTimer);
+      if (!payload) {
+        commandHeld = false;
         clearGhosts();
         return;
       }
-      if (lastPoint) ghostAt(lastPoint[0], lastPoint[1]);
+      commandTimer = setTimeout(() => {
+        commandHeld = true;
+        if (lastPoint) ghostAt(lastPoint[0], lastPoint[1]);
+      }, 350);
     }).then((stop) => {
       if (stopped) stop();
       else stopCommand = stop;
@@ -712,6 +781,7 @@ function App() {
       stopHover?.();
       stopOutside?.();
       stopCommand?.();
+      clearTimeout(commandTimer);
       clearGhosts();
       setHovered(null, -1, -1);
       stopRects();
@@ -900,6 +970,21 @@ function App() {
         />
       </Modal>
       <Modal
+        open={Boolean(configAction)}
+        host={configAction?.host}
+        title={configAction?.kind === "delete" ? "delete config" : "overwrite config"}
+        description={
+          configAction?.kind === "delete"
+            ? `delete "${configAction?.name}"? this cannot be undone.`
+            : `replace "${configAction?.name}" with your current settings?`
+        }
+        onClose={() => setConfigAction(null)}
+        actions={[
+          { label: "cancel", variant: "secondary", onClick: () => setConfigAction(null) },
+          { label: configAction?.kind === "delete" ? "delete" : "overwrite", onClick: confirmConfigAction },
+        ]}
+      />
+      <Modal
         open={resetConfirm}
         title="restore defaults"
         description="are you sure you want to restore config defaults?"
@@ -909,7 +994,7 @@ function App() {
           { label: "restore", onClick: confirmRestoreDefaults },
         ]}
       />
-      <ManagerWindow open={managerOpen} onClose={() => setManagerOpen(false)} />
+      <ManagerWindow open={managerOpen} onClose={() => setManagerOpen(false)} onAction={handleManagerAction} />
       <Notifications />
     </main>
   );

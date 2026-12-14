@@ -236,6 +236,27 @@ export function centerInScroller(element) {
     if (Math.abs(delta) > 1) push(scroller, "y", delta);
 }
 
+export function smoothWheel(container, target) {
+    const reduced = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+    const onWheel = (event) => {
+        if (event.ctrlKey || event.metaKey) return;
+        let deltaX = event.deltaX;
+        let deltaY = event.deltaY;
+        if (event.shiftKey && !deltaX) [deltaX, deltaY] = [deltaY, 0];
+        for (const [axis, raw] of [["y", deltaY], ["x", deltaX]]) {
+            if (!raw) continue;
+            const a = axes[axis];
+            const pixels = toPixels(raw, event.deltaMode, target[a.client]);
+            if (reduced) target[a.scroll] += pixels;
+            else push(target, axis, pixels);
+        }
+        event.preventDefault();
+        event.stopPropagation();
+    };
+    container.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    return () => container.removeEventListener("wheel", onWheel, { capture: true });
+}
+
 let installed = false;
 
 export function installSmoothScroll() {

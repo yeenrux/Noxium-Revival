@@ -31,6 +31,7 @@ export function ManagerWindow({ open, onClose, onAction }) {
     const [hidden, setHidden] = useState(false);
     const [closing, setClosing] = useState(false);
     const [componentsTab, setComponentsTab] = useState("components");
+    const [previewTab, setPreviewTab] = useState("preview");
     const [selectedComponent, setSelectedComponent] = useState(null);
     const [selectedElement, setSelectedElement] = useState(null);
     const [componentQuery, setComponentQuery] = useState("");
@@ -41,10 +42,14 @@ export function ManagerWindow({ open, onClose, onAction }) {
     const [themeAuthor, setThemeAuthor] = useState("");
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
     const [confirmExitModal, setConfirmExitModal] = useState(false);
+    const [confirmDeleteModal, setConfirmDeleteModal] = useState(false);
+    const [deletingIdentifier, setDeletingIdentifier] = useState(null);
     const [windowPaint, setWindowPaint] = useState({});
     const [themes, setThemes] = useState([]);
     const [previewTokens, setPreviewTokens] = useState({});
     const [previewPaint, setPreviewPaint] = useState({});
+    const [previewAuthor, setPreviewAuthor] = useState("");
+    const [previewName, setPreviewName] = useState("");
     const [newThemeModal, setNewThemeModal] = useState(false);
     const [newThemeName, setNewThemeName] = useState("");
     const [newThemeAuthor, setNewThemeAuthor] = useState("");
@@ -53,6 +58,7 @@ export function ManagerWindow({ open, onClose, onAction }) {
     const [disableManagerDots, setDisableManagerDots] = useState(() => getSetting("themeDots") ?? false);
 
     const lastClick = useRef({ id: null, at: 0 });
+    const themePicker = useRef(null);
     const hideTimer = useRef(null);
     const editingIdentifierRef = useRef(null);
     const exitingEditorRef = useRef(false);
@@ -129,7 +135,8 @@ export function ManagerWindow({ open, onClose, onAction }) {
                     setWindowPaint({});
                 }
             })
-            .catch(() => {
+            .catch((err) => {
+                notify({ title: "could not load theme", message: String(err), error: true });
                 setLoadedTheme(null);
                 setThemeName("");
                 setThemeAuthor("");
@@ -166,20 +173,60 @@ export function ManagerWindow({ open, onClose, onAction }) {
                         const previewBg = theme.components?.background?.background;
                         const previewStroke = theme.components?.background?.border;
                         setPreviewPaint({ ...(previewBg ? { bg: previewBg } : {}), ...(previewStroke ? { stroke: previewStroke } : {}) });
+                        setPreviewAuthor(theme.author || "unknown");
+                        setPreviewName(theme.name || "unnamed");
                     } catch (err) {
                         console.error("preview theme parse failed:", err);
                         setPreviewTokens({});
                         setPreviewPaint({});
+                        setPreviewAuthor("");
+                        setPreviewName("");
                     }
                 })
                 .catch((err) => {
                     console.error("preview theme load failed:", err);
+                    notify({ title: "could not load theme", message: String(err), error: true });
                     setPreviewTokens({});
                     setPreviewPaint({});
+                    setPreviewAuthor("");
+                    setPreviewName("");
                 });
         } else {
             setPreviewTokens({});
             setPreviewPaint({});
+            setPreviewAuthor("");
+            setPreviewName("");
+        }
+    };
+
+    const handleThemeFile = async (event) => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (!file) return;
+
+        try {
+            const contents = await file.text();
+            const theme = JSON.parse(contents.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, ""));
+            
+            if (!theme.name) throw new Error("theme must have a name");
+
+            const identifier = await invoke("create_theme", { 
+                name: theme.name, 
+                author: theme.author || "unknown", 
+                themeType: theme.type || "dark" 
+            });
+
+            await invoke("save_theme", { 
+                identifier, 
+                contents: JSON.stringify({ ...theme, identifier }, null, 4) 
+            });
+
+            refreshThemes();
+            setPreviewName(theme.name);
+            setPreviewAuthor(theme.author || "unknown");
+            notify({ title: "theme imported", message: `successfully imported ${theme.name}` });
+        } catch (err) {
+            notify({ title: "import failed", message: String(err), error: true });
         }
     };
 
@@ -189,6 +236,10 @@ export function ManagerWindow({ open, onClose, onAction }) {
             setNewThemeAuthor("");
             setNewThemeType("dark");
             setNewThemeModal(true);
+            return;
+        }
+        if (id === "importTheme") {
+            themePicker.current?.click();
             return;
         }
         if (id === "themeTabDots") {
@@ -205,12 +256,8 @@ export function ManagerWindow({ open, onClose, onAction }) {
         }
         if (id.endsWith("-delete")) {
             const identifier = id.replace(/^manager-/, "").replace(/-delete$/, "");
-            invoke("delete_theme", { identifier })
-                .then(() => {
-                    if (selected === `manager-${identifier}`) setSelected(null);
-                    refreshThemes();
-                })
-                .catch((err) => console.error("delete theme failed:", err));
+            setDeletingIdentifier(identifier);
+            setConfirmDeleteModal(true);
             return;
         }
         if (id === "openTheme" && selected) hidePanels();
@@ -485,6 +532,20 @@ export function ManagerWindow({ open, onClose, onAction }) {
         setNewThemeModal(false);
     };
 
+    const confirmDelete = () => {
+        if (!deletingIdentifier) return;
+        const identifier = deletingIdentifier;
+        setConfirmDeleteModal(false);
+        setDeletingIdentifier(null);
+        invoke("delete_theme", { identifier })
+            .then(() => {
+                if (selected === `manager-${identifier}`) setSelected(null);
+                refreshThemes();
+                onAction?.("themeDeleted", identifier);
+            })
+            .catch((err) => console.error("delete theme failed:", err));
+    };
+
     const goBack = () => {
         if (!hidden) {
             onClose?.();
@@ -671,8 +732,7 @@ export function ManagerWindow({ open, onClose, onAction }) {
             setBaseTokens({});
             setTokenOverrides({});
             setWindowPaint({});
-            reapplyActiveTheme().then(() => { exitingEditorRef.current = false; });
-            editingIdentifierRef.current = null;
+            reapplyActiveTheme();
         }
     }, [mounted]);
 
@@ -725,7 +785,7 @@ export function ManagerWindow({ open, onClose, onAction }) {
                             sections={makeManagerSections(themes)}
                             onAction={handleAction}
                             {...stubs}
-                            ctx={{ ...stubs.ctx, selectedProject: selected, selectProject, preview: selected ? <ThemePreview key={selected} tokens={previewTokens} bg={previewPaint.bg} stroke={previewPaint.stroke} /> : null, lockedTheme: themes.find((t) => `manager-${t.identifier}` === selected)?.locked ?? false }}
+                            ctx={{ ...stubs.ctx, selectedProject: selected, selectProject, preview: selected ? <ThemePreview key={selected} tokens={previewTokens} bg={previewPaint.bg} stroke={previewPaint.stroke} author={previewAuthor} name={previewName} /> : null, lockedTheme: themes.find((t) => `manager-${t.identifier}` === selected)?.locked ?? false }}
                         />
                     </div>
                 )}
@@ -739,6 +799,7 @@ export function ManagerWindow({ open, onClose, onAction }) {
                             {...stubs}
                             ctx={{
                                 ...stubs.ctx,
+                                swapKey: componentsTab,
                                 selectedComponent,
                                 selectComponent: (component) => {
                                     setSelectedComponent(component.id === selectedComponent ? null : component.id);
@@ -761,7 +822,10 @@ export function ManagerWindow({ open, onClose, onAction }) {
                                 },
                                 windowPaint,
                                 setWindowPaint: (kind, value) => { setWindowPaint((current) => ({ ...current, [kind]: value })); setHasUnsavedChanges(true); },
-                                switchers: { "manager-components": { value: componentsTab, onChange: setComponentsTab } },
+                                switchers: {
+                                    "manager-components": { value: componentsTab, onChange: setComponentsTab },
+                                    "manager-component-preview": { value: previewTab, onChange: setPreviewTab },
+                                },
                                 searches: { "manager-components": { value: componentQuery, onChange: setComponentQuery } },
                                 lockedTheme: themes.find((t) => `manager-${t.identifier}` === selected)?.locked ?? false,
                             }}
@@ -794,7 +858,7 @@ export function ManagerWindow({ open, onClose, onAction }) {
                     />
                     <TextField
                         label="author"
-                        placeholder="your name"
+                        placeholder="discord @handle"
                         value={newThemeAuthor}
                         onChange={setNewThemeAuthor}
                         onValueChange={setNewThemeAuthor}
@@ -825,6 +889,26 @@ export function ManagerWindow({ open, onClose, onAction }) {
                     you have unsaved changes. save before exiting?
                 </div>
             </Modal>
+            <Modal
+                open={confirmDeleteModal}
+                title="delete theme"
+                onClose={() => setConfirmDeleteModal(false)}
+                actions={[
+                    { label: "cancel", variant: "secondary", onClick: () => setConfirmDeleteModal(false) },
+                    { label: "delete", onClick: confirmDelete },
+                ]}
+            >
+                <div className="text-sm text-text-white/80">
+                    are you sure you would like to delete this theme?
+                </div>
+            </Modal>
+            <input
+                ref={themePicker}
+                type="file"
+                accept=".json,.jsonc"
+                hidden
+                onChange={handleThemeFile}
+            />
         </section>
     );
 }

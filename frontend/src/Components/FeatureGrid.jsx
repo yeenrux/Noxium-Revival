@@ -76,6 +76,24 @@ function usePresence(active, exitMs) {
     return { mounted: active || mounted, leaving: !active };
 }
 
+function useSwitchCount(value) {
+    const [state, setState] = useState({ value, count: 0 });
+    if (state.value === value) return state.count;
+    const next = { value, count: state.count + 1 };
+    setState(next);
+    return next.count;
+}
+
+function SwitchBody({ enabled, swapKey, fill: fillHeight, children }) {
+    const swaps = useSwitchCount(enabled ? swapKey : undefined);
+    if (!enabled) return <>{children}</>;
+    return (
+        <div key={swapKey} className={`flex flex-col gap-2.5 ${fillHeight ? "min-h-0 flex-1" : ""} ${swaps ? "tab-layout-in" : ""}`}>
+            {children}
+        </div>
+    );
+}
+
 function useScrollFade(ref, active, axis = "x") {
     useEffect(() => {
         const element = ref.current;
@@ -1639,7 +1657,7 @@ function ComponentPropertiesSection({ ctx }) {
                 />
                 <TextField
                     label="author"
-                    placeholder="your name"
+                    placeholder="discord @handle"
                     value={ctx?.themeAuthor ?? ""}
                     onValueChange={ctx?.setThemeAuthor}
                 />
@@ -1762,6 +1780,7 @@ const fillKinds = new Set(["dropdown", "text", "list", "color", "area", "project
 export function Stack({ direction, sections, gap, bg, fill: fillHeight = false, read, write, onAction, flag, ctx }) {
     const horizontal = direction === "horizontal";
     const ref = useRef(null);
+    const swaps = useSwitchCount(ctx?.swapKey);
     useScrollFade(ref, horizontal || fillHeight, horizontal ? "x" : "y");
     const custom = gap !== undefined && gap !== null && gap !== "";
     const filled = Boolean(bg);
@@ -1782,7 +1801,7 @@ export function Stack({ direction, sections, gap, bg, fill: fillHeight = false, 
                 const node = <Section section={child} read={read} write={write} onAction={onAction} flag={flag} ctx={ctx} />;
                 if (!horizontal || child.kind === "divider-v") return <Fragment key={key}>{node}</Fragment>;
                 return (
-                    <div key={key} className={`${child.grow ? "min-w-48 flex-1" : `max-w-full shrink-0 ${fillKinds.has(child.kind) ? "w-44" : ""}`} ${fillHeight ? "*:data-group:h-full" : ""}`}>
+                    <div key={key} className={`${child.grow ? "min-w-48 flex-1" : `max-w-full shrink-0 ${fillKinds.has(child.kind) ? "w-44" : ""}`} ${fillHeight ? "*:data-group:h-full" : ""} ${child.swapIn && swaps ? "tab-layout-in" : ""}`}>
                         {node}
                     </div>
                 );
@@ -1841,32 +1860,34 @@ function GroupSection({ section, read, write, onAction, flag, ctx }) {
                     )}
                     <Divider className="w-full" />
                 </div>
-                {section.search && (
-                    <PanelSearch
-                        value={ctx?.searches?.[section.id]?.value ?? ""}
-                        onChange={ctx?.searches?.[section.id]?.onChange}
-                        placeholder={section.search}
-                    />
-                )}
-                <Stack direction={section.direction} sections={section.sections} gap={section.gap} fill={section.fillContent} read={read} write={write} onAction={onAction} flag={flag} ctx={ctx} />
-                {section.footer && (
-                    <div className="sticky bottom-0 flex min-w-0 shrink-0 justify-end pt-1">
-                        <Stack
-                            direction="horizontal"
-                            sections={section.footer.filter((item) => {
-                                if (item.requires === "selection" && !ctx?.selectedProject) return false;
-                                if (item.requires === "openable" && (!ctx?.selectedProject || ctx?.lockedTheme)) return false;
-                                if (item.requires === "editable" && ctx?.lockedTheme) return false;
-                                return true;
-                            })}
-                            read={read}
-                            write={write}
-                            onAction={onAction}
-                            flag={flag}
-                            ctx={ctx}
+                <SwitchBody enabled={section.animateSwitch} swapKey={ctx?.swapKey} fill={section.fillContent}>
+                    {section.search && (
+                        <PanelSearch
+                            value={ctx?.searches?.[section.id]?.value ?? ""}
+                            onChange={ctx?.searches?.[section.id]?.onChange}
+                            placeholder={section.search}
                         />
-                    </div>
-                )}
+                    )}
+                    <Stack direction={section.direction} sections={section.sections} gap={section.gap} fill={section.fillContent} read={read} write={write} onAction={onAction} flag={flag} ctx={ctx} />
+                    {section.footer && (
+                        <div className="sticky bottom-0 flex min-w-0 shrink-0 justify-end pt-1">
+                            <Stack
+                                direction="horizontal"
+                                sections={section.footer.filter((item) => {
+                                    if (item.requires === "selection" && !ctx?.selectedProject) return false;
+                                    if (item.requires === "openable" && (!ctx?.selectedProject || ctx?.lockedTheme)) return false;
+                                    if (item.requires === "editable" && ctx?.lockedTheme) return false;
+                                    return true;
+                                })}
+                                read={read}
+                                write={write}
+                                onAction={onAction}
+                                flag={flag}
+                                ctx={ctx}
+                            />
+                        </div>
+                    )}
+                </SwitchBody>
             </div>
         </div>
     );

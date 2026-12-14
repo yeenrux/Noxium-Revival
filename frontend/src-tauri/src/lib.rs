@@ -541,16 +541,36 @@ fn request_permissions() -> serde_json::Value {
     serde_json::json!({ "supported": false })
 }
 
-#[tauri::command]
-fn read_saved_config(app_handle: tauri::AppHandle, name: String) -> Result<String, String> {
+fn saved_config_path(app_handle: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
     if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
         return Err("invalid config name".into());
     }
-    let path = external_config_path(&app_handle)
+    Ok(external_config_path(app_handle)
         .map_err(|error| error.to_string())?
         .with_file_name("Saved")
-        .join(format!("{name}.jsonc"));
+        .join(format!("{name}.jsonc")))
+}
+
+#[tauri::command]
+fn read_saved_config(app_handle: tauri::AppHandle, name: String) -> Result<String, String> {
+    let path = saved_config_path(&app_handle, &name)?;
     fs::read_to_string(path).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn overwrite_saved_config(app_handle: tauri::AppHandle, name: String, contents: String) -> Result<(), String> {
+    validate_config_contents(&contents)?;
+    let path = saved_config_path(&app_handle, &name)?;
+    if !path.is_file() {
+        return Err(format!("config '{name}' no longer exists"));
+    }
+    write_config_file(&path, &contents).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn delete_saved_config(app_handle: tauri::AppHandle, name: String) -> Result<(), String> {
+    let path = saved_config_path(&app_handle, &name)?;
+    fs::remove_file(path).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -828,13 +848,114 @@ fn save_theme(app_handle: tauri::AppHandle, identifier: String, contents: String
     Ok(())
 }
 
+const safeCssFunctions: &[&str] = &[
+    "linear-gradient",
+    "radial-gradient",
+    "conic-gradient",
+    "repeating-linear-gradient",
+    "repeating-radial-gradient",
+    "repeating-conic-gradient",
+    "rgb",
+    "rgba",
+    "hsl",
+    "hsla",
+    "hwb",
+    "lab",
+    "lch",
+    "oklab",
+    "oklch",
+    "color",
+    "color-mix",
+    "calc",
+    "var",
+];
+
+fn safe_css_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= 64
+        && key.chars().all(|character| character.is_ascii_alphanumeric() || character == '-' || character == '_')
+}
+
+fn safe_css_value(value: &str) -> bool {
+    if value.len() > 1024 || !value.is_ascii() {
+        return false;
+    }
+    if value.chars().any(|character| {
+        (character.is_ascii_control() && !character.is_ascii_whitespace()) || ";{}\\\"'<>@`".contains(character)
+    }) {
+        return false;
+    }
+    let lower = value.to_ascii_lowercase();
+    if lower.contains("//") || lower.contains("/*") || lower.contains("*/") {
+        return false;
+    }
+    let mut from = 0;
+    while let Some(offset) = lower[from..].find('(') {
+        let open = from + offset;
+        let start = lower[..open]
+            .rfind(|character: char| !(character.is_ascii_alphanumeric() || character == '-'))
+            .map_or(0, |index| index + 1);
+        let name = &lower[start..open];
+        if !safeCssFunctions.iter().any(|allowed| *allowed == name) {
+            return false;
+        }
+        from = open + 1;
+    }
+    true
+}
+
+fn validate_theme_table(value: Option<&serde_json::Value>, path: &str) -> Result<(), String> {
+    let Some(value) = value else {
+        return Ok(());
+    };
+    let table = value.as_object().ok_or_else(|| format!("{path} must be an object"))?;
+    for (key, entry) in table {
+        if !safe_css_key(key) || !entry.as_str().is_some_and(safe_css_value) {
+            return Err(format!("{path}.{key} has a value that is not allowed"));
+        }
+    }
+    Ok(())
+}
+
+fn validate_theme_components(value: &serde_json::Value, path: &str) -> Result<(), String> {
+    match value {
+        serde_json::Value::String(text) if safe_css_value(text) => Ok(()),
+        serde_json::Value::Object(table) => {
+            for (key, entry) in table {
+                validate_theme_components(entry, &format!("{path}.{key}"))?;
+            }
+            Ok(())
+        }
+        serde_json::Value::Number(_) | serde_json::Value::Bool(_) | serde_json::Value::Null => Ok(()),
+        _ => Err(format!("{path} has a value that is not allowed")),
+    }
+}
+
+fn validate_theme_values(theme: &serde_json::Value) -> Result<(), String> {
+    let root = theme.as_object().ok_or("theme must be a json object")?;
+    validate_theme_table(root.get("colors"), "colors")?;
+    validate_theme_table(root.get("gradients"), "gradients")?;
+    if let Some(overrides) = root.get("overrides") {
+        validate_theme_table(overrides.get("colors"), "overrides.colors")?;
+        validate_theme_table(overrides.get("gradients"), "overrides.gradients")?;
+    }
+    if let Some(components) = root.get("components") {
+        validate_theme_components(components, "components")?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn load_theme(app_handle: tauri::AppHandle, identifier: String) -> Result<String, String> {
     if let Some(raw) = bundled_theme_raw(&identifier) {
         return Ok(raw.to_string());
     }
     let path = theme_file_path(&app_handle, &identifier)?;
-    fs::read_to_string(&path).map_err(|e| e.to_string())
+    let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let json = strip_jsonc_comments(&raw)?;
+    let theme: serde_json::Value = serde_json::from_str(&json).map_err(|e| format!("invalid theme: {e}"))?;
+    validate_theme_values(&theme).map_err(|reason| format!("theme '{identifier}' was blocked: {reason}"))?;
+    Ok(raw)
 }
 
 #[tauri::command]
@@ -1209,6 +1330,8 @@ pub fn run() {
             check_config,
             saved_config_names,
             read_saved_config,
+            overwrite_saved_config,
+            delete_saved_config,
             update_external_config,
             read_ui_config,
             write_ui_config,
@@ -1284,6 +1407,22 @@ mod tests {
         assert!(validate_config_contents("{ \"esp\": { \"enabled\": true, } }").is_ok());
         assert!(validate_config_contents("[1, 2]").is_err());
         assert!(validate_config_contents("not json").is_err());
+    }
+
+    #[test]
+    fn blocks_external_and_injected_css_in_themes() {
+        assert!(safe_css_value("linear-gradient(360deg, #0C0C0C 0%, #1F1F1F 100%)"));
+        assert!(safe_css_value("rgb(0 0 0 / 50%)"));
+        assert!(safe_css_value("#3e3e3e52"));
+        assert!(!safe_css_value("url(https://example.com/a.png)"));
+        assert!(!safe_css_value("linear-gradient(red, blue), url(x)"));
+        assert!(!safe_css_value("red; } @import url(x)"));
+        assert!(!safe_css_value("image-set(\"a.png\" 1x)"));
+        assert!(!safe_css_value("red /* x */"));
+        let theme = serde_json::json!({ "colors": { "accent": "url(https://example.com)" } });
+        assert!(validate_theme_values(&theme).is_err());
+        let theme = serde_json::json!({ "colors": { "accent": "#2349b8" }, "components": { "background": { "border": "linear-gradient(red, blue)" } } });
+        assert!(validate_theme_values(&theme).is_ok());
     }
 
     #[test]
