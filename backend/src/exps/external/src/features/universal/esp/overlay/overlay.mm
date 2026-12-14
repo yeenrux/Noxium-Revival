@@ -195,7 +195,7 @@ static void drawHealthBar(const NSRect& box, CGFloat health, CGFloat gap, CGFloa
 }
 
 static void drawPlayer(const esp::Frame& frame, CGFloat health, NSRect box) {
-    if (box.size.width < 4 || box.size.height < 10)
+    if (box.size.width <= 0 || box.size.height <= 0)
         return;
 
     const auto& cfg = config::current().esp;

@@ -192,35 +192,6 @@ static bool animatedBox(uintptr_t character, rig::Type rigType, const visual::St
     return !first;
 }
 
-static bool onScreen(uintptr_t character, const visual::State& state) {
-    auto root = instance::findFirstChild(character, "HumanoidRootPart");
-    auto primitive = memory::read<uptr>(root + Offsets::BasePart::Primitive);
-    visual::Vec3 pos{};
-    if (!memory::valid(primitive) || !memory::read(primitive + Offsets::Primitive::Position, &pos, sizeof(pos)))
-        return true;
-    if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z))
-        return true;
-
-    const auto* m = state.matrix;
-    float x = m[0] * pos.x + m[1] * pos.y + m[2] * pos.z + m[3];
-    float y = m[4] * pos.x + m[5] * pos.y + m[6] * pos.z + m[7];
-    float w = m[12] * pos.x + m[13] * pos.y + m[14] * pos.z + m[15];
-    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w))
-        return true;
-
-    constexpr float radius = 32.0f;
-    auto outside = [&](float value, int row, float sign) {
-        float a = m[12] + sign * m[row];
-        float b = m[13] + sign * m[row + 1];
-        float c = m[14] + sign * m[row + 2];
-        float margin = radius * std::sqrt(a * a + b * b + c * c);
-        return std::isfinite(margin) && w + sign * value < -margin;
-    };
-
-    return !outside(x, 0, 1) && !outside(x, 0, -1) &&
-        !outside(y, 4, 1) && !outside(y, 4, -1);
-}
-
 static Frame frame(uintptr_t inst, uintptr_t character, const visual::State& state) {
     Frame out;
     if (!memory::valid(character))
@@ -280,9 +251,6 @@ static Frame frame(uintptr_t inst, uintptr_t character, const visual::State& sta
             }
         }
     }
-
-    if (!onScreen(character, state))
-        return out;
 
     bool gotBox = false;
     if (cfg.stabilizer)
