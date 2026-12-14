@@ -85,7 +85,7 @@ bool silentMode(uptr base, uptr& target) {
         !memory::read(camera + Offsets::Camera::CFrame + 9 * sizeof(float), &origin, sizeof(origin)) ||
         !std::isfinite(origin.x) || !std::isfinite(origin.y) || !std::isfinite(origin.z) ||
         !std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z) ||
-        !input::focused()) {
+        !input::robloxFocused()) {
         silentPause();
         return false;
     }
@@ -112,7 +112,7 @@ bool silentMode(uptr base, uptr& target) {
         return false;
     }
 
-    if (saved.epoch != api::current()->epoch || !input::focused()) {
+    if (saved.epoch != api::current()->epoch || !input::robloxFocused()) {
         silentPause();
         return false;
     }

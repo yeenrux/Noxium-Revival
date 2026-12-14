@@ -27,6 +27,7 @@ bool button(const std::vector<int>& codes);
 bool pressed(int code);
 pid_t take(int code);
 bool focused();
+bool robloxFocused();
 bool flyFocused();
 void update();
 bool position(const visual::State& state, visual::Vec2& point);

@@ -218,6 +218,14 @@ bool focused() {
     return client->input.load(std::memory_order_relaxed) && client->inputId == change.load();
 }
 
+bool robloxFocused() {
+    if (!front())
+        return false;
+
+    bool menu = false;
+    return localplayer::menuIsOpened(menu) && !menu;
+}
+
 bool flyFocused() {
     return focused();
 }
