@@ -519,10 +519,10 @@ export const features = {
             [
                 group("themeGroup", "theme", [
                     { kind: "action", id: "openManager", label: "open theme manager" },
-                    { kind: "toggle", id: "themeAuto", label: "use system theme", on: false},
+                    // { kind: "toggle", id: "themeAuto", label: "use system theme", on: false},
                     // { kind: "toggle", id: "themeTabDots", label: "disable dots in tabs", on: true },
                     // { kind: "toggle", id: "themeDots", label: "disable dots in theme manager", on: false, altWhen: "themeAuto" },
-                    { kind: "dropdown", id: "activeTheme", label: "active theme", options: ["auto"], value: "auto" },
+                    // { kind: "dropdown", id: "activeTheme", label: "active theme", options: ["auto"], value: "auto" },
                 ]),
                 group("settingsGroup", "config", [
                     subGroup("horizontal", [
