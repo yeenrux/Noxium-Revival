@@ -870,3 +870,11 @@ body {
 [data-cursor="grabbing"] * {
     cursor: grabbing !important;
 }
+
+[data-ghost] {
+    pointer-events: none !important;
+}
+
+[data-ghost] * {
+    pointer-events: none !important;
+}

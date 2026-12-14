@@ -310,6 +310,10 @@ bool shiftHeld(void) {
     return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskShift) != 0;
 }
 
+bool commandHeld(void) {
+    return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskCommand) != 0;
+}
+
 int requestPermissions(void) {
     @autoreleasepool {
         NSDictionary* options = @{(__bridge id)kAXTrustedCheckOptionPrompt: @YES};

@@ -5,7 +5,7 @@ import { Divider } from "./Divider";
 import { SwapIcon } from "./SwapIcon";
 import { Tooltip } from "./Tooltip";
 
-export function Sidebar({ tabs = externalTabs, value = null, onChange, onContextTab, onCommandTab, selectedIds = [], disabledOptions = ["nav-remotespy",  "nav-marketplace"], registry }) {
+export function Sidebar({ tabs = externalTabs, value = null, onChange, onContextTab, selectedIds = [], disabledOptions = ["nav-remotespy",  "nav-marketplace"], registry }) {
     const rootRef = useRef(null);
     useFixedPanel(registry, "sidebar", rootRef);
 
@@ -56,10 +56,6 @@ export function Sidebar({ tabs = externalTabs, value = null, onChange, onContext
             clearTimeout(indicatorMorphTimer.current);
             setIndicatorMorph({ from: activeTab, to: tab.id });
             indicatorMorphTimer.current = setTimeout(() => setIndicatorMorph(null), 260);
-        }
-        if (event.metaKey && !tab.standalone) {
-            onCommandTab?.(tab.id);
-            return;
         }
         if (tab.id === activeTab) setSuppressedHoverId(tab.id);
         selectTab(tab.id);

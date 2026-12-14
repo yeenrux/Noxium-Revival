@@ -122,6 +122,7 @@ unsafe extern "C" {
     fn startAltTap(callback: extern "C" fn());
     fn mouseButtons() -> i32;
     fn shiftHeld() -> bool;
+    fn commandHeld() -> bool;
     fn requestPermissions() -> i32;
 }
 
@@ -247,6 +248,7 @@ fn watchMouse(window: tauri::WebviewWindow) {
         let mut lastPoint = None;
         let mut wasPressed = false;
         let mut lastShift = false;
+        let mut lastCommand = false;
         loop {
             std::thread::sleep(Duration::from_millis(12));
             let Ok(nsWindow) = window.ns_window() else {
@@ -273,6 +275,14 @@ fn watchMouse(window: tauri::WebviewWindow) {
                 lastShift = shift;
                 if let Some(handle) = app.get() {
                     let _ = handle.emit("noxium-shift", shift);
+                }
+            }
+
+            let command = active && unsafe { commandHeld() };
+            if command != lastCommand {
+                lastCommand = command;
+                if let Some(handle) = app.get() {
+                    let _ = handle.emit("noxium-command", command);
                 }
             }
 
