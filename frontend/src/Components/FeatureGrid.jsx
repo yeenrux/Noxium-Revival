@@ -22,6 +22,7 @@ import { useScrub } from "../utils/useScrub";
 import { MiniSwitcher } from "./MiniSwitcher";
 import { DemoPauseContext } from "../utils/demoPause";
 import { ComponentDemo, componentVariants } from "./ComponentDemo";
+import { clearStyleStore, fillLayer, isGradient, mirroredProps, publishRule, publishStates, solidLayer, stateValuesFor } from "../utils/componentStyles";
 
 const labelClass = "text-xs text-text-white";
 const mutedClass = "text-xs text-text-white/60";
@@ -74,6 +75,24 @@ function usePresence(active, exitMs) {
         return () => clearTimeout(timer);
     }, [active, exitMs]);
     return { mounted: active || mounted, leaving: !active };
+}
+
+function useSwitchCount(value) {
+    const [state, setState] = useState({ value, count: 0 });
+    if (state.value === value) return state.count;
+    const next = { value, count: state.count + 1 };
+    setState(next);
+    return next.count;
+}
+
+function SwitchBody({ enabled, swapKey, fill: fillHeight, children }) {
+    const swaps = useSwitchCount(enabled ? swapKey : undefined);
+    if (!enabled) return <>{children}</>;
+    return (
+        <div key={swapKey} className={`flex flex-col gap-2.5 ${fillHeight ? "min-h-0 flex-1" : ""} ${swaps ? "tab-layout-in" : ""}`}>
+            {children}
+        </div>
+    );
 }
 
 function useScrollFade(ref, active, axis = "x") {
@@ -703,8 +722,6 @@ const applyCornerRadius = (element, input) => {
 
 const paintProps = ["backgroundImage", "backgroundClip", "backgroundOrigin", "color", "webkitTextFillColor", "borderColor", "borderWidth", "borderStyle"];
 const paintState = new WeakMap();
-const isGradient = (value) => typeof value === "string" && /gradient\(/i.test(value);
-const fillLayer = (fill) => (/gradient\(|url\(/i.test(fill) ? fill : `linear-gradient(${fill}, ${fill})`);
 
 const cssColorToHex = (css) => {
     const match = /rgba?\(([^)]+)\)/.exec(css ?? "");
@@ -727,6 +744,7 @@ const paintFor = (element) => {
             fill: isTextGradient ? style.backgroundColor : style.backgroundImage !== "none" ? style.backgroundImage : style.backgroundColor,
             borderWidth: parseFloat(style.borderTopWidth) || 0,
             inline: Object.fromEntries(paintProps.map((prop) => [prop, element.style[prop]])),
+            touched: {},
         };
         paintState.set(element, state);
     }
@@ -741,8 +759,8 @@ const applyPaint = (element, state) => {
     const textGradient = isGradient(state.text);
     const strokeGradient = isGradient(state.stroke);
     if (!textGradient && !strokeGradient) {
-        if (state.text) element.style.color = state.text;
-        if (state.stroke) element.style.borderColor = state.stroke;
+        if (state.touched.text && state.text) element.style.color = state.text;
+        if (state.touched.stroke && state.stroke) element.style.borderColor = state.stroke;
         return;
     }
     const layers = [];
@@ -753,7 +771,7 @@ const applyPaint = (element, state) => {
         clips.push("text");
         origins.push("padding-box");
         element.style.webkitTextFillColor = "transparent";
-    } else if (state.text) {
+    } else if (state.touched.text && state.text) {
         element.style.color = state.text;
     }
     layers.push(fillLayer(state.fill));
@@ -768,7 +786,7 @@ const applyPaint = (element, state) => {
             element.style.borderWidth = "2px";
             element.style.borderStyle = "solid";
         }
-    } else if (state.stroke) {
+    } else if (state.touched.stroke && state.stroke) {
         element.style.borderColor = state.stroke;
     }
     element.style.backgroundImage = layers.join(", ");
@@ -794,6 +812,7 @@ function PaintField({ element, kind, label }) {
             value={value}
             onChange={(next) => {
                 state[kind] = next;
+                state.touched[kind] = true;
                 applyPaint(element, state);
                 refresh((count) => count + 1);
             }}
@@ -919,7 +938,12 @@ const backgroundClassPattern = /(?:^|\s)bg-(toolbar|tb-button|button)(?:\s|$)/;
 
 const backgroundOverrides = new WeakMap();
 
-const solidLayer = (value) => (/gradient\(/i.test(value) ? value : `linear-gradient(${value}, ${value})`);
+
+const syncPaintBackground = (element) => {
+    const state = paintFor(element);
+    state.inline.backgroundImage = element.style.backgroundImage;
+    state.fill = element.style.backgroundImage;
+};
 
 function BackgroundField({ element, token, ctx }) {
     const [, refresh] = useState(0);
@@ -935,6 +959,7 @@ function BackgroundField({ element, token, ctx }) {
                         const start = ctx?.tokenValue?.(token) || "#000000";
                         backgroundOverrides.set(element, start);
                         element.style.backgroundImage = solidLayer(start);
+                        syncPaintBackground(element);
                         refresh((count) => count + 1);
                     }}
                 >
@@ -953,6 +978,7 @@ function BackgroundField({ element, token, ctx }) {
             onChange={(next) => {
                 backgroundOverrides.set(element, next);
                 element.style.backgroundImage = solidLayer(next);
+                syncPaintBackground(element);
                 refresh((count) => count + 1);
             }}
         />
@@ -1034,44 +1060,15 @@ const stateEntryFor = (element) => {
     let entry = stateOwners.get(element);
     if (entry) return entry;
     stateEntries.forEach((other) => {
-        if (other.element.isConnected) return;
-        other.style.remove();
-        stateEntries.delete(other);
+        if (!other.element.isConnected) stateEntries.delete(other);
     });
-    entry = { element, id: `ov${++stateCounter}`, style: document.createElement("style"), values: {} };
+    entry = { element, id: `ov${++stateCounter}`, values: stateValuesFor(componentKey(element)) };
     element.setAttribute("data-ov", entry.id);
-    document.head.appendChild(entry.style);
     stateEntries.add(entry);
     stateOwners.set(element, entry);
     return entry;
 };
 
-const stateRule = (selector, values, element) => {
-    const { bg, stroke, scale, scaleX, scaleY, opacity } = values;
-    const declarations = [];
-    if (isGradient(stroke)) {
-        const base = paintFor(element);
-        declarations.push(
-            `background-image: ${fillLayer(bg ?? base.fill)}, ${stroke} !important`,
-            "background-clip: padding-box, border-box !important",
-            "background-origin: padding-box, border-box !important",
-            "border-color: transparent !important",
-        );
-        if (!base.borderWidth) declarations.push("border-width: 2px !important", "border-style: solid !important");
-    } else {
-        if (bg) declarations.push(`background-image: ${solidLayer(bg)} !important`);
-        if (stroke) declarations.push(`border-color: ${stroke} !important`);
-    }
-    if (scale !== undefined || scaleX !== undefined || scaleY !== undefined) {
-        const overall = scale ?? 1;
-        const round = (number) => Math.round(number * 1000) / 1000;
-        declarations.push(`scale: ${round((scaleX ?? 1) * overall)} ${round((scaleY ?? 1) * overall)} !important`);
-    }
-    if (opacity !== undefined) {
-        declarations.push(`opacity: ${Math.round(opacity * 1000) / 1000} !important`);
-    }
-    return declarations.length ? `${selector} { ${declarations.join("; ")}; }` : "";
-};
 
 const splitSelectors = (text) => {
     const parts = [];
@@ -1163,53 +1160,39 @@ const hasSelectedState = (element) => {
 };
 
 const transientClasses = new Set(["component-in", "feature-flash", "panel-in", "panel-out", "explorer-row-in", "tab-layout-in", "notification-in", "notification-out"]);
-const selectorCache = new WeakMap();
+const keyCache = new WeakMap();
 
-const componentSelector = (element) => {
-    if (selectorCache.has(element)) return selectorCache.get(element);
-    const tokens = [...element.classList].filter((token) => !transientClasses.has(token));
-    const selector = tokens.length ? `${element.localName}${tokens.map((token) => `.${CSS.escape(token)}`).join("")}` : null;
-    selectorCache.set(element, selector);
-    return selector;
+const componentKey = (element) => {
+    if (keyCache.has(element)) return keyCache.get(element);
+    const classes = [...element.classList].filter((token) => !transientClasses.has(token));
+    const key = classes.length ? { tag: element.localName, classes } : null;
+    keyCache.set(element, key);
+    return key;
 };
 
-const mirroredProps = /^(padding|border|background|color$|-webkit-text-fill-color|-webkit-background-clip|font-size|transition|scale|opacity)/;
 const inlineBase = new WeakMap();
-const overrideRules = new Map();
-let overrideSheet = null;
-
-const flushOverrides = () => {
-    if (!overrideSheet) {
-        overrideSheet = document.createElement("style");
-        document.head.appendChild(overrideSheet);
-    }
-    overrideSheet.textContent = [...overrideRules].map(([selector, text]) => `${selector} { ${text} }`).join("\n");
-};
+const contributed = new WeakMap();
 
 const mirrorInline = (element) => {
-    const selector = componentSelector(element);
+    const key = componentKey(element);
     const base = inlineBase.get(element);
-    if (!selector || !base) return;
-    const declarations = [];
+    if (!key || !base) return;
+    const props = {};
     for (let index = 0; index < element.style.length; index++) {
         const prop = element.style[index];
         if (!mirroredProps.test(prop)) continue;
         const value = element.style.getPropertyValue(prop);
-        if (base.get(prop) === value) continue;
-        declarations.push(`${prop}: ${value} !important;`);
+        if (base.get(prop) !== value) props[prop] = value;
     }
-    if (declarations.length) overrideRules.set(selector, declarations.join(" "));
-    else overrideRules.delete(selector);
-    flushOverrides();
+    const previous = contributed.get(element) ?? new Set();
+    contributed.set(element, new Set(Object.keys(props)));
+    publishRule(key, props, previous);
 };
 
 export const clearComponentOverrides = () => {
-    overrideRules.clear();
-    overrideSheet?.remove();
-    overrideSheet = null;
+    clearStyleStore();
     stateEntries.forEach((entry) => {
         entry.values = {};
-        writeStateStyle(entry);
     });
 };
 
@@ -1231,18 +1214,8 @@ function useComponentOverrideSync(element) {
 }
 
 const writeStateStyle = (entry) => {
-    const base = componentSelector(entry.element) ?? `[data-ov="${entry.id}"]`;
-    const focusValues = entry.values.focus ?? {};
-    const selectedValues = entry.values.selected ?? {};
-    entry.style.textContent = [
-        stateRule(`${base}:hover, ${base}[data-hover]`, entry.values.hover ?? {}, entry.element),
-        stateRule(`${base}:active`, entry.values.active ?? {}, entry.element),
-        stateRule(`${base}:focus-visible, ${base}:focus`, focusValues, entry.element),
-        stateRule(
-            `${base}[aria-selected="true"], ${base}[data-active="true"], ${base}[data-checked="true"], ${base}[data-state="active"], ${base}[data-state="checked"], ${base}[aria-current], ${base}[aria-pressed="true"]`,
-            selectedValues, entry.element,
-        ),
-    ].join(" ");
+    const key = componentKey(entry.element);
+    publishStates(key ?? { selector: `[data-ov="${entry.id}"]` }, entry.values, () => paintFor(entry.element));
 };
 
 function StatesSection({ element }) {
@@ -1639,7 +1612,7 @@ function ComponentPropertiesSection({ ctx }) {
                 />
                 <TextField
                     label="author"
-                    placeholder="your name"
+                    placeholder="discord @handle"
                     value={ctx?.themeAuthor ?? ""}
                     onValueChange={ctx?.setThemeAuthor}
                 />
@@ -1658,6 +1631,7 @@ function ComponentPropertiesSection({ ctx }) {
         return (
             <div data-properties className="flex flex-col gap-2.5">
                 <BackgroundField key={element.isConnected ? backgroundToken : ""} element={element} token={`--background-image-${backgroundToken}`} ctx={ctx} />
+                <PaintField element={element} kind="text" label="text color" />
                 <PropertyField element={element} label="padding" icon={IconBoxPadding} read={readPadding} apply={applyPadding} scrub={paddingScrub} />
                 <StatesSection key={element} element={element} />
                 
@@ -1693,7 +1667,7 @@ function ProjectSection({ section, onAction, ctx }) {
                     selected ? "border-accent-stroke" : "border-stroke"
                 }`}
             >
-                {section.label}
+                <span className="project-label block truncate">{section.label}</span>
             </button>
             {!section.locked && (
             <button
@@ -1762,6 +1736,7 @@ const fillKinds = new Set(["dropdown", "text", "list", "color", "area", "project
 export function Stack({ direction, sections, gap, bg, fill: fillHeight = false, read, write, onAction, flag, ctx }) {
     const horizontal = direction === "horizontal";
     const ref = useRef(null);
+    const swaps = useSwitchCount(ctx?.swapKey);
     useScrollFade(ref, horizontal || fillHeight, horizontal ? "x" : "y");
     const custom = gap !== undefined && gap !== null && gap !== "";
     const filled = Boolean(bg);
@@ -1782,7 +1757,7 @@ export function Stack({ direction, sections, gap, bg, fill: fillHeight = false, 
                 const node = <Section section={child} read={read} write={write} onAction={onAction} flag={flag} ctx={ctx} />;
                 if (!horizontal || child.kind === "divider-v") return <Fragment key={key}>{node}</Fragment>;
                 return (
-                    <div key={key} className={`${child.grow ? "min-w-48 flex-1" : `max-w-full shrink-0 ${fillKinds.has(child.kind) ? "w-44" : ""}`} ${fillHeight ? "*:data-group:h-full" : ""}`}>
+                    <div key={key} className={`${child.grow ? "min-w-48 flex-1" : `max-w-full shrink-0 ${fillKinds.has(child.kind) ? "w-44" : ""}`} ${fillHeight ? "*:data-group:h-full" : ""} ${child.swapIn && swaps ? "tab-layout-in" : ""}`}>
                         {node}
                     </div>
                 );
@@ -1841,32 +1816,34 @@ function GroupSection({ section, read, write, onAction, flag, ctx }) {
                     )}
                     <Divider className="w-full" />
                 </div>
-                {section.search && (
-                    <PanelSearch
-                        value={ctx?.searches?.[section.id]?.value ?? ""}
-                        onChange={ctx?.searches?.[section.id]?.onChange}
-                        placeholder={section.search}
-                    />
-                )}
-                <Stack direction={section.direction} sections={section.sections} gap={section.gap} fill={section.fillContent} read={read} write={write} onAction={onAction} flag={flag} ctx={ctx} />
-                {section.footer && (
-                    <div className="sticky bottom-0 flex min-w-0 shrink-0 justify-end pt-1">
-                        <Stack
-                            direction="horizontal"
-                            sections={section.footer.filter((item) => {
-                                if (item.requires === "selection" && !ctx?.selectedProject) return false;
-                                if (item.requires === "openable" && (!ctx?.selectedProject || ctx?.lockedTheme)) return false;
-                                if (item.requires === "editable" && ctx?.lockedTheme) return false;
-                                return true;
-                            })}
-                            read={read}
-                            write={write}
-                            onAction={onAction}
-                            flag={flag}
-                            ctx={ctx}
+                <SwitchBody enabled={section.animateSwitch} swapKey={ctx?.swapKey} fill={section.fillContent}>
+                    {section.search && (
+                        <PanelSearch
+                            value={ctx?.searches?.[section.id]?.value ?? ""}
+                            onChange={ctx?.searches?.[section.id]?.onChange}
+                            placeholder={section.search}
                         />
-                    </div>
-                )}
+                    )}
+                    <Stack direction={section.direction} sections={section.sections} gap={section.gap} fill={section.fillContent} read={read} write={write} onAction={onAction} flag={flag} ctx={ctx} />
+                    {section.footer && (
+                        <div className="sticky bottom-0 flex min-w-0 shrink-0 justify-end pt-1">
+                            <Stack
+                                direction="horizontal"
+                                sections={section.footer.filter((item) => {
+                                    if (item.requires === "selection" && !ctx?.selectedProject) return false;
+                                    if (item.requires === "openable" && (!ctx?.selectedProject || ctx?.lockedTheme)) return false;
+                                    if (item.requires === "editable" && ctx?.lockedTheme) return false;
+                                    return true;
+                                })}
+                                read={read}
+                                write={write}
+                                onAction={onAction}
+                                flag={flag}
+                                ctx={ctx}
+                            />
+                        </div>
+                    )}
+                </SwitchBody>
             </div>
         </div>
     );

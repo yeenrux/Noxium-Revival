@@ -5,7 +5,14 @@
 
 @font-face {
     font-family: "Cera Pro";
-    src: url("./assets/fonts/Cera Pro Medium.otf") format("opentype");
+    src: url("./assets/fonts/CeraPro-Regular.woff2") format("woff2");
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Cera Pro";
+    src: url("./assets/fonts/CeraPro-Medium.woff2") format("woff2");
     font-weight: 500;
     font-display: swap;
 }
@@ -862,8 +869,18 @@ body {
     font-synthesis: none;
 }
 
+.font-cera-mono,
+.font-cera-mono * {
+    font-family: var(--font-cera-mono);
+}
+
+[class*="codicon-"]::before {
+    font-family: codicon;
+}
+
 * {
     -webkit-user-select: none;
+    user-select: none;
 }
 
 [data-cursor="grabbing"],

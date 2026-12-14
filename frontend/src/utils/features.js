@@ -14,6 +14,7 @@ const componentPanel = {
     width: managerPanelWidth,
     bg: true,
     switcher: ["components", "colors"],
+    animateSwitch: true,
 };
 
 const componentItems = [
@@ -63,12 +64,14 @@ export const componentsSection = makeComponentsSection();
 
 export const componentPreviewSection = {
     grow: true,
+    swapIn: true,
     fillContent: true,
     ...group("manager-component-preview", "preview", [{ kind: "component-preview", id: "manager-component-preview-body" }]),
 };
 
 export const componentPropertiesSection = {
     widen: 4,
+    swapIn: true,
     fillContent: true,
     width: managerPanelWidth,
     bg: true,
@@ -121,6 +124,7 @@ export const makeManagerSections = (themes = []) => {
     return [
         { widen: 4, width: managerPanelWidth, fillContent: true, bg: true, footer: [
             { kind: "action-secondary", id: "useTheme", label: "use theme", requires: "selection", className: "h-7" },
+            { kind: "action-secondary", id: "importTheme", label: "import theme", className: "h-7" },
             { kind: "action-secondary", id: "openTheme", label: "open", requires: "openable", className: "h-7" },
             { kind: "action", id: "newTheme", label: "+", title: "new theme", icon: "plus", square: true },
         ], ...group("manager-themes", "themes", [
@@ -515,10 +519,10 @@ export const features = {
             [
                 group("themeGroup", "theme", [
                     { kind: "action", id: "openManager", label: "open theme manager" },
-                    { kind: "toggle", id: "themeAuto", label: "use system theme", on: false},
-                    { kind: "toggle", id: "themeTabDots", label: "disable dots in tabs", on: true },
-                    { kind: "toggle", id: "themeDots", label: "disable dots in theme manager", on: false, altWhen: "themeAuto" },
-                    { kind: "dropdown", id: "activeTheme", label: "active theme", options: ["auto"], value: "auto" },
+                    // { kind: "toggle", id: "themeAuto", label: "use system theme", on: false},
+                    // { kind: "toggle", id: "themeTabDots", label: "disable dots in tabs", on: true },
+                    // { kind: "toggle", id: "themeDots", label: "disable dots in theme manager", on: false, altWhen: "themeAuto" },
+                    // { kind: "dropdown", id: "activeTheme", label: "active theme", options: ["auto"], value: "auto" },
                 ]),
                 group("settingsGroup", "config", [
                     subGroup("horizontal", [
@@ -535,6 +539,7 @@ export const features = {
                         subGroup("horizontal", [
                             { kind: "action", id: "saveConfig", label: "save config" },
                             { kind: "action", id: "overwriteConfig", label: "overwrite active config" },
+                            { kind: "action", id: "deleteConfig", label: "delete active config" },
                         ]),
                 ]),
                 group("panelsGroup", "panels", [

@@ -278,7 +278,7 @@ export function ComponentDemo({ id, variant }) {
         case "component-tab-panel":
             return (
                 <div className="flex h-72 w-full">
-                    <ThemePreview interactive />
+                    <ThemePreview interactive author="noxium" name="noxium dark" />
                 </div>
             );
         case "component-panel":
