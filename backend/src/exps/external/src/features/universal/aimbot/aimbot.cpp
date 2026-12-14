@@ -25,7 +25,7 @@ float rank(float screenDistance, float playerDistance, const visual::State& stat
     return (screen + player) * 0.5f;
 }
 
-static bool pickPart(uptr character, uptr humanoid, const std::string& name, bool locked, const visual::State& state, const visual::Vec2& center, const visual::Vec3& origin, const visual::Vec3& player, bool wall, float limit, float& best, visual::Vec3& point, bool& blocked) {
+static bool pickOne(uptr character, uptr humanoid, const std::string& name, bool locked, const visual::State& state, const visual::Vec2& center, const visual::Vec2& fovCenter, const visual::Vec3& origin, const visual::Vec3& player, bool wall, float limit, float& best, visual::Vec3& point, bool& blocked) {
     auto type = name == "Head" ? rig::Type::Unknown : rig::type(humanoid);
     auto wanted = rig::part(name, type);
     if (!*wanted)
@@ -45,6 +45,11 @@ static bool pickPart(uptr character, uptr humanoid, const std::string& name, boo
     if (screen.y < 0 || screen.y > state.height)
         return false;
 
+    float fx = screen.x - fovCenter.x;
+    float fy = screen.y - fovCenter.y;
+    if (fx * fx + fy * fy >= limit)
+        return false;
+
     if (locked) {
         if (wall && !wallcheck::visible(origin, pos)) {
             blocked = true;
@@ -58,7 +63,7 @@ static bool pickPart(uptr character, uptr humanoid, const std::string& name, boo
     float y = screen.y - center.y;
     float screenDistance = x * x + y * y;
     float value = rank(screenDistance, distance(player, pos), state);
-    if (!std::isfinite(value) || screenDistance >= limit || value >= best)
+    if (!std::isfinite(value) || value >= best)
         return false;
 
     if (wall && !wallcheck::visible(origin, pos))
@@ -67,6 +72,17 @@ static bool pickPart(uptr character, uptr humanoid, const std::string& name, boo
     best = value;
     point = pos;
     return true;
+}
+
+static bool pickPart(uptr character, uptr humanoid, const std::string& name, bool locked, const visual::State& state, const visual::Vec2& center, const visual::Vec2& fovCenter, const visual::Vec3& origin, const visual::Vec3& player, bool wall, float limit, float& best, visual::Vec3& point, bool& blocked) {
+    if (name != "Most Visible")
+        return pickOne(character, humanoid, name, locked, state, center, fovCenter, origin, player, wall, limit, best, point, blocked);
+
+    static const char* parts[] = {"Head", "Torso", "ArmL", "ArmR", "LegL", "LegR"};
+    bool picked = false;
+    for (const char* part : parts)
+        picked = pickOne(character, humanoid, part, locked, state, center, fovCenter, origin, player, true, limit, best, point, blocked) || picked;
+    return picked;
 }
 
 bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, visual::Vec3& point) {
@@ -83,7 +99,8 @@ bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, 
     if (!memory::valid(localplayer.player) || !memory::valid(localplayer.cam))
         return false;
 
-    bool wall = config::current().aimbot.wallcheck;
+    bool mostVisible = part == "Most Visible";
+    bool wall = config::current().aimbot.wallcheck || mostVisible;
     bool byPlayer = config::current().aimbot.closestTo == "Player";
     bool hybrid = config::current().aimbot.closestTo == "Hybrid";
     visual::Vec3 origin{};
@@ -103,7 +120,7 @@ bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, 
     bool locked = target && config::current().aimbot.lockOn && input::button(config::current().aimbot.trigger);
 
     const auto& fov = config::current().fovcircle;
-    float limit = fov.enabled && !silent() ? fov.radius * fov.radius : std::numeric_limits<float>::infinity();
+    float limit = fov.enabled ? fov.radius * fov.radius : std::numeric_limits<float>::infinity();
     float best = std::numeric_limits<float>::infinity();
     uptr picked = 0;
     uptr character = 0;
@@ -125,7 +142,7 @@ bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, 
         if (config::current().aimbot.alivecheck && !checks::alive(humanoid))
             continue;
 
-        if (!pickPart(model, humanoid, part, locked, state, cursor, origin, position, wall, limit, best, point, blocked))
+        if (!pickPart(model, humanoid, part, locked, state, cursor, center, origin, position, wall, limit, best, point, blocked))
             continue;
 
         picked = player;
@@ -141,7 +158,7 @@ bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, 
             if (config::current().aimbot.alivecheck && !checks::alive(model.humanoid))
                 continue;
 
-            if (!pickPart(model.inst, model.humanoid, part, locked, state, cursor, origin, position, wall, limit, best, point, blocked))
+            if (!pickPart(model.inst, model.humanoid, part, locked, state, cursor, center, origin, position, wall, limit, best, point, blocked))
                 continue;
 
             picked = model.inst;

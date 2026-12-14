@@ -56,7 +56,7 @@
         "toggle": "F2",
         "trigger": "Right Mouse",
         "mode": "Camera", // "Camera", "Mouse", "Silent", "SilentGrab" (silentgrab only works in fling things and people)
-        "part": "Head", // "Head", "Torso", "ArmL", "ArmR", "LegL", "LegR", "Random"
+        "part": "Head", // "Head", "Torso", "ArmL", "ArmR", "LegL", "LegR", "Random", "Most Visible"
         "closest_to": "Mouse", // "Mouse", "Player", "Hybrid"
         "lock_on": true,
         "teamcheck": true,
@@ -220,11 +220,7 @@
 
     "chams": {
         "style": "Wireframe", // "Wireframe", "Ghost"
-        "color": "Green", // "Red", "Green", "Yellow", "Blue", "Pink", "Cyan", "Normal"
-        "friendcheck": false,
-        "humanoids": false,
-        "allow_localplayer": true,
-        "allow_localplayer_team": true
+        "color": "Green" // "Red", "Green", "Yellow", "Blue", "Pink", "Cyan", "Normal"
     }
 }
 

@@ -408,7 +408,7 @@ int run(bool background) {
         }
         setOcc(true);
         auto local = localplayer::get();
-        const auto& filters = cfg;
+        const auto& filters = config::current().esp;
         std::unordered_set<uptr> want;
 
         for (auto player : gov::players()) {

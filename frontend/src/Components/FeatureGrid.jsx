@@ -223,11 +223,11 @@ function SwitchSection({ section: base, read, write, flag, ctx }) {
     const swapped = Boolean(base.altWhen && flag(base.altWhen));
     const pick = (item) => ({ ...(swapped && item.alt ? { ...item, ...item.alt } : item), baseId: item.id });
     const section = pick(base);
-    const shown = (item) => {
-        if (!item.showWhen) return true;
-        const value = read({ id: item.showWhen.id, kind: "dropdown", value: item.showWhen.fallback });
-        return value === item.showWhen.value || (item.showWhen.id === "espStyle" && item.showWhen.value === "2D_Box" && (value === "2D_Camera" || value === "3D_Box"));
+    const matches = (condition) => {
+        const value = read({ id: condition.id, kind: "dropdown", value: condition.fallback });
+        return value === condition.value || (condition.id === "espStyle" && condition.value === "2D_Box" && (value === "2D_Camera" || value === "3D_Box"));
     };
+    const shown = (item) => !item.showWhen || (Array.isArray(item.showWhen) ? item.showWhen.every(matches) : matches(item.showWhen));
     const children = base.children?.map(pick).filter(shown);
     const on = read(section);
     const group = [].concat(section.api ?? [])[0];
@@ -2339,6 +2339,7 @@ export function FeatureGrid({ featureId, values = {}, layout: layoutOverride, on
             case "slider":
             case "dropdown":
             case "color":
+            case "number":
                 return item.value;
             case "text":
                 return item.value ?? "";

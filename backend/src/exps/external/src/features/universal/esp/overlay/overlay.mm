@@ -1,6 +1,7 @@
 #include "dm.hpp"
 #import <Cocoa/Cocoa.h>
 #import <CoreText/CoreText.h>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <chrono>
@@ -256,7 +257,9 @@ extern "C" void drawFrames(NSRect bounds, NSPoint mouse) {
         NSColor* stroke = strokeColor(frameColor(frame));
         [stroke setStroke];
         NSBezierPath* lines = [NSBezierPath bezierPath];
-        lines.lineWidth = fmaxf(1.5f, NSHeight(box) * 0.006f);
+        NSBezierPath* tracer = [NSBezierPath bezierPath];
+        lines.lineWidth = std::clamp(NSHeight(box) * 0.006, 1.5, 3.0);
+        tracer.lineWidth = 1.5f;
         if (espOn && cfg.style == "3D_Box" && frame.box3d) {
             for (int i = 0; i < 8; i++) for (int bit = 1; bit <= 4; bit *= 2) {
                 if (i & bit) continue;
@@ -273,10 +276,11 @@ extern "C" void drawFrames(NSRect bounds, NSPoint mouse) {
         if (espOn && config::current().boolean("esp", "tracers") && frame.hasTracer) {
             NSPoint start = NSMakePoint(frame.tracer[0].x * sx, frame.tracer[0].y * sy);
             if (config::current().text("esp", "tracer_origin") == "Mouse") start = mouse;
-            [lines moveToPoint:start];
-            [lines lineToPoint:NSMakePoint(frame.tracer[1].x * sx, frame.tracer[1].y * sy)];
+            [tracer moveToPoint:start];
+            [tracer lineToPoint:NSMakePoint(frame.tracer[1].x * sx, frame.tracer[1].y * sy)];
         }
         [lines stroke];
+        [tracer stroke];
 
         if (!frame.visible)
             continue;

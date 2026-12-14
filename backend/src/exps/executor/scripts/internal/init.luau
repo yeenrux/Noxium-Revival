@@ -20,7 +20,7 @@ local function init()
     local envs = env.__envs or setmetatable({}, { __mode = "k" })
     local renv = getfenv(0)
 
-    local execVer = "0.6.7" -- 6767676767676767676767
+    local execVer = "idfk the nox version" -- incase /version fails then you'll see this
 
     shared.__ENV = env
     env.__ours = ours
@@ -296,6 +296,14 @@ local function init()
         env.__httpres = nil
 
         return res
+    end
+
+    for port = 6760, 6775 do
+        local ok, res = pcall(request, { Url = "http://127.0.0.1:" .. port .. "/version" })
+        if ok and res.Success and typeof(res.Body) == "string" and res.Body:match("^v[%w%.%-]+$") then
+            execVer = res.Body
+            break
+        end
     end
 
 

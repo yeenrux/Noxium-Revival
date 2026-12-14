@@ -516,13 +516,6 @@ function App() {
     }
     selectTab(entry.tabId);
   };
-  const selectOnlyTab = (id) => {
-    if (detachedOpenIds.includes(id)) {
-      removeDetachedTabById(id);
-      return;
-    }
-    dispatch({ type: "selectOnly", id });
-  };
   const activatePanelTab = (id) => dispatch({ type: "activate", id });
   const closePanelTab = (id) => dispatch({ type: "close", id });
   const closeAllTabs = () => dispatch({ type: "closeAll" });
@@ -564,7 +557,60 @@ function App() {
     let lastTarget = null;
     let stopHover = null;
     let stopOutside = null;
+    let stopCommand = null;
     let stopped = false;
+    let commandHeld = false;
+    let lastPoint = null;
+    const ghosted = new Set();
+    const outermostSolid = (element) => {
+      let root = element instanceof Element ? element.closest("[data-solid]") : null;
+      while (root?.parentElement) {
+        const parent = root.parentElement.closest("[data-solid]");
+        if (!parent) break;
+        root = parent;
+      }
+      return root;
+    };
+    const fades = new WeakMap();
+    const fadeTo = (element, from, to, done) => {
+      fades.get(element)?.cancel();
+      const animation = element.animate([{ opacity: from }, { opacity: to }], { duration: 150, easing: "ease", fill: "forwards" });
+      fades.set(element, animation);
+      animation.onfinish = () => {
+        if (done) {
+          animation.cancel();
+          fades.delete(element);
+        }
+      };
+    };
+    const ghost = (element) => {
+      ghosted.add(element);
+      element.setAttribute("data-ghost", "");
+      fadeTo(element, Number(getComputedStyle(element).opacity) || 1, 0.25, false);
+    };
+    const unghost = (element) => {
+      ghosted.delete(element);
+      element.removeAttribute("data-ghost");
+      fadeTo(element, Number(getComputedStyle(element).opacity) || 0.25, 1, true);
+    };
+    const within = (element, x, y) => {
+      const rect = element.getBoundingClientRect();
+      return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    };
+    const ghostAt = (x, y) => {
+      for (const element of [...ghosted]) {
+        if (x >= 0 && within(element, x, y)) continue;
+        unghost(element);
+      }
+      if (!commandHeld || x < 0) return;
+      if ([...ghosted].some((element) => within(element, x, y))) return;
+      const root = outermostSolid(document.elementFromPoint(x, y));
+      if (!root || ghosted.has(root)) return;
+      ghost(root);
+    };
+    const clearGhosts = () => {
+      [...ghosted].forEach(unghost);
+    };
     const setCursor = (next) => {
       if (next === cursor) return;
       cursor = next;
@@ -599,12 +645,25 @@ function App() {
     };
     listen("noxium-hover", ({ payload: [x, y] }) => {
       const found = x < 0 ? null : document.elementFromPoint(x, y);
-      const target = found?.closest("[data-solid]") ? found : null;
-      setHovered(target, x, y);
-      syncCursorAt(target);
+      lastPoint = x < 0 ? null : [x, y];
+      ghostAt(x, y);
+      const solid = found?.closest("[data-solid]") ? found : null;
+      setHovered(solid, x, y);
+      syncCursorAt(solid);
     }).then((stop) => {
       if (stopped) stop();
       else stopHover = stop;
+    });
+    listen("noxium-command", ({ payload }) => {
+      commandHeld = Boolean(payload);
+      if (!commandHeld) {
+        clearGhosts();
+        return;
+      }
+      if (lastPoint) ghostAt(lastPoint[0], lastPoint[1]);
+    }).then((stop) => {
+      if (stopped) stop();
+      else stopCommand = stop;
     });
     listen("noxium-outside-ui", () => setHovered(null, -1, -1)).then((stop) => {
       if (stopped) stop();
@@ -652,6 +711,8 @@ function App() {
       stopped = true;
       stopHover?.();
       stopOutside?.();
+      stopCommand?.();
+      clearGhosts();
       setHovered(null, -1, -1);
       stopRects();
       clearTimeout(timer);
@@ -731,7 +792,6 @@ function App() {
           value={state.activeId}
           onChange={handleSidebarClick}
           onContextTab={handleSidebarContext}
-          onCommandTab={selectOnlyTab}
           selectedIds={explorerOpen ? [...openedTabIds, ...detachedOpenIds, "nav-explorer"] : [...openedTabIds, ...detachedOpenIds]}
           tabs={state.mode === "executor" ? executorTabs : externalTabs}
         />

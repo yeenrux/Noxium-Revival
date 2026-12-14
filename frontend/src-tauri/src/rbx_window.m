@@ -167,8 +167,6 @@ bool rbxContentRect(double* out, uint32_t* id, bool* needsOrder, bool* below, bo
                 ownIndex = index;
             continue;
         }
-        if ([info[(__bridge NSString*)kCGWindowLayer] intValue] != 0)
-            continue;
         if (pid != target)
             continue;
 
@@ -216,6 +214,7 @@ bool rbxContentRect(double* out, uint32_t* id, bool* needsOrder, bool* below, bo
 
         cover = [info[(__bridge NSString*)kCGWindowNumber] unsignedIntValue];
         coverIndex = index;
+        break;
     }
 
     NSScreen* primary = [NSScreen screens].firstObject;
@@ -229,7 +228,7 @@ bool rbxContentRect(double* out, uint32_t* id, bool* needsOrder, bool* below, bo
     out[3] = best.size.height - bar;
     *id = coverIndex == NSNotFound ? above : cover;
     *below = coverIndex != NSNotFound;
-    *focused = frontmost == target;
+    *focused = frontmost == target || frontmost == self;
     *needsOrder = ownIndex == NSNotFound || ownIndex > aboveIndex ||
         (coverIndex != NSNotFound && ownIndex < coverIndex);
     return true;
@@ -308,6 +307,10 @@ int mouseButtons(void) {
 
 bool shiftHeld(void) {
     return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskShift) != 0;
+}
+
+bool commandHeld(void) {
+    return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskCommand) != 0;
 }
 
 int requestPermissions(void) {

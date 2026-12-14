@@ -1,4 +1,5 @@
 #include "dm.hpp"
+#include "other.hpp"
 #include <httplib.h>
 
 namespace api {
@@ -74,6 +75,16 @@ void Server::client(const httplib::Request& request, httplib::Response& response
     }
 
     auto feature = path.substr(1);
+
+    if (feature == "version") {
+        if (request.method != "GET") {
+            response.status = 405;
+            return;
+        }
+
+        response.set_content(std::string("v") + noxium::version, "text/plain");
+        return;
+    }
 
     if (feature == "import" || feature == "export") {
         if ((feature == "import" && request.method != "POST") || (feature == "export" && request.method != "GET")) {

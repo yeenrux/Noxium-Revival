@@ -399,10 +399,6 @@ void Data::read() {
     chams.colorIndex = 1;
     for (int i = 0; i < 7; i++)
         if (color == colors[i]) chams.colorIndex = i;
-    chams.friendcheck = boolean("chams", "friendcheck");
-    chams.humanoids = boolean("chams", "humanoids");
-    chams.allowLocalplayer = boolean("chams", "allow_localplayer");
-    chams.allowLocalplayerTeam = boolean("chams", "allow_localplayer_team");
 }
 
 static bool boolean(id value) {
@@ -444,7 +440,7 @@ Data parse(const std::string& text) {
             NSMutableDictionary* updated = [root mutableCopy];
             NSMutableDictionary* chams = [root[@"chams"] mutableCopy];
             migrateColor(chams);
-            [chams removeObjectsForKeys:@[@"solid_fill", @"solid_opacity", @"solid_color"]];
+            [chams removeObjectsForKeys:@[@"solid_fill", @"solid_opacity", @"solid_color", @"friendcheck", @"humanoids", @"allow_localplayer", @"allow_localplayer_team"]];
             [chams removeObjectForKey:@"mode"];
             BOOL oldOn = [chams[@"enabled"] boolValue];
             [chams removeObjectForKey:@"enabled"];

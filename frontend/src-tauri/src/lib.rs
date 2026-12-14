@@ -12,7 +12,7 @@ use std::process::{Child, Command, Stdio};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 
 mod tray;
@@ -122,6 +122,7 @@ unsafe extern "C" {
     fn startAltTap(callback: extern "C" fn());
     fn mouseButtons() -> i32;
     fn shiftHeld() -> bool;
+    fn commandHeld() -> bool;
     fn requestPermissions() -> i32;
 }
 
@@ -146,10 +147,10 @@ extern "C" fn onLeftAlt() {
 fn followRoblox(window: tauri::WebviewWindow) {
     std::thread::spawn(move || {
         let _ = window.unmaximize();
-        let mut last = [0.0f64; 4];
+        let mut last = [f64::NAN; 4];
         let mut shown = false;
-        let mut startupBoundsSynced = false;
-        let mut lastFocus = None;
+        let mut lastOrder = None;
+        let mut orderAt = Instant::now();
         loop {
             std::thread::sleep(Duration::from_millis(16));
             let Ok(nsWindow) = window.ns_window() else {
@@ -166,12 +167,12 @@ fn followRoblox(window: tauri::WebviewWindow) {
                 overlayActive.store(false, Ordering::Relaxed);
                 if shown {
                     shown = false;
-                    lastFocus = None;
                     let _ = window.run_on_main_thread(move || unsafe {
                         orderOut(nsWindow as *mut std::ffi::c_void)
                     });
                 }
-                startupBoundsSynced = false;
+                last = [f64::NAN; 4];
+                lastOrder = None;
                 continue;
             }
 
@@ -179,16 +180,30 @@ fn followRoblox(window: tauri::WebviewWindow) {
                 overlayActive.store(false, Ordering::Relaxed);
                 if shown {
                     shown = false;
-                    lastFocus = None;
                     let _ = window.run_on_main_thread(move || unsafe {
                         orderOut(nsWindow as *mut std::ffi::c_void)
                     });
                 }
-                startupBoundsSynced = false;
+                last = [f64::NAN; 4];
+                lastOrder = None;
                 continue;
             }
 
-            if rect != last {
+            if !focused {
+                overlayActive.store(false, Ordering::Relaxed);
+                if shown {
+                    shown = false;
+                    let _ = window.run_on_main_thread(move || unsafe {
+                        orderOut(nsWindow as *mut std::ffi::c_void)
+                    });
+                }
+                last = [f64::NAN; 4];
+                lastOrder = None;
+                continue;
+            }
+
+            let moved = rect.iter().zip(last.iter()).any(|(next, prev)| !prev.is_finite() || (next - prev).abs() >= 0.5);
+            if moved {
                 let [rx, ry, rw, rh] = rect;
                 let position = window.set_position(tauri::LogicalPosition::new(rx, ry));
                 let size = window.set_size(tauri::LogicalSize::new(rw, rh));
@@ -207,35 +222,17 @@ fn followRoblox(window: tauri::WebviewWindow) {
             }
             overlayActive.store(true, Ordering::Relaxed);
 
-            if !shown
-                || !startupBoundsSynced
-                || lastFocus != Some(focused)
-                || (!focused && needsOrder)
-            {
-                let _ = window.run_on_main_thread(move || {
+            let order = (id, below, focused);
+            let retry = !focused && needsOrder && orderAt.elapsed() >= Duration::from_millis(250);
+            if !shown || lastOrder != Some(order) || retry {
+                if window.run_on_main_thread(move || {
                     unsafe { orderWindow(nsWindow as *mut std::ffi::c_void, id, below, focused) }
-                });
-            }
-            if !startupBoundsSynced {
-                let [rx, ry, rw, rh] = rect;
-                let position = window.set_position(tauri::LogicalPosition::new(rx, ry));
-                let size = window.set_size(tauri::LogicalSize::new(rw, rh));
-                if let Err(error) = &position {
-                    eprintln!("overlay startup position update failed: {error}");
-                }
-                if let Err(error) = &size {
-                    eprintln!("overlay startup size update failed: {error}");
-                }
-                if position.is_ok() || size.is_ok() {
-                    mouseEventsDirty.store(true, Ordering::Relaxed);
-                }
-                startupBoundsSynced = position.is_ok() && size.is_ok();
-                if startupBoundsSynced {
-                    last = rect;
+                }).is_ok() {
+                    lastOrder = Some(order);
+                    orderAt = Instant::now();
                 }
             }
             shown = true;
-            lastFocus = Some(focused);
         }
     });
 }
@@ -247,6 +244,7 @@ fn watchMouse(window: tauri::WebviewWindow) {
         let mut lastPoint = None;
         let mut wasPressed = false;
         let mut lastShift = false;
+        let mut lastCommand = false;
         loop {
             std::thread::sleep(Duration::from_millis(12));
             let Ok(nsWindow) = window.ns_window() else {
@@ -273,6 +271,14 @@ fn watchMouse(window: tauri::WebviewWindow) {
                 lastShift = shift;
                 if let Some(handle) = app.get() {
                     let _ = handle.emit("noxium-shift", shift);
+                }
+            }
+
+            let command = active && unsafe { commandHeld() };
+            if command != lastCommand {
+                lastCommand = command;
+                if let Some(handle) = app.get() {
+                    let _ = handle.emit("noxium-command", command);
                 }
             }
 
@@ -479,7 +485,8 @@ fn watch_backend(handle: tauri::AppHandle, port: u16) {
 #[tauri::command]
 fn read_external_config(app_handle: tauri::AppHandle) -> Result<String, String> {
     let path = external_config_path(&app_handle).map_err(|error| error.to_string())?;
-    fs::read_to_string(path).map_err(|error| error.to_string())
+    let contents = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    strip_jsonc_comments(&contents)
 }
 
 #[tauri::command]
@@ -1127,6 +1134,15 @@ fn ensure_external_configs(
         let defaults = strip_jsonc_comments(defaultConfig).map_err(std::io::Error::other)?;
         let defaults: serde_json::Value = serde_json::from_str(&defaults)?;
         let mut changed = false;
+        if let Some(chams) = saved.get_mut("chams").and_then(serde_json::Value::as_object_mut) {
+            if let Some(old) = chams.remove("color_index") {
+                let colors = ["Red", "Green", "Yellow", "Blue", "Pink", "Cyan", "Normal"];
+                if let Some(color) = old.as_u64().and_then(|index| colors.get(index as usize)) {
+                    chams.entry("color").or_insert_with(|| (*color).into());
+                }
+                changed = true;
+            }
+        }
         if let Some(esp) = saved.get_mut("esp").and_then(serde_json::Value::as_object_mut) {
             if let Some(limit) = esp.remove("distance_limit") {
                 esp.entry("distance_limit_max").or_insert(limit);
