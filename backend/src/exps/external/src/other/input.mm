@@ -223,7 +223,9 @@ bool robloxFocused() {
         return false;
 
     bool menu = false;
-    return localplayer::menuIsOpened(menu) && !menu;
+    if (!localplayer::menuIsOpened(menu))
+        return true;
+    return !menu;
 }
 
 bool flyFocused() {

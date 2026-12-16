@@ -40,7 +40,7 @@ void setOrbit(bool on) {
 
     if (on) {
         camYaw.store(0.65f, std::memory_order_relaxed);
-        camPitch.store(1.05f, std::memory_order_relaxed);
+        camPitch.store(-1.05f, std::memory_order_relaxed);
     }
 }
 
@@ -144,12 +144,13 @@ Snapshot update(uintptr_t base) {
     const float rz = fx;
     const float range = 200.0f / out.zoom;
     const float scale3d = 1.0f / range;
+    const bool parts3d = config::current().text("radar", "target_display") == "3D_Parts";
 
     if (cfg.players) {
         for (auto player : gov::players()) {
             if (player != local.player && !cfg.allowLocalplayerTeam && checks::sameTeam(player, local.player))
                 continue;
-            if (checks::skip(player, local.player, {}, false))
+            if (checks::skip(player, local.player, {}, false, config::current().whitelist.radarUniversal))
                 continue;
 
             auto character = gov::character(player);
@@ -189,7 +190,7 @@ Snapshot update(uintptr_t base) {
                 blip.depth = std::sqrt(dx * dx + dz * dz);
             }
             out.blips.push_back(blip);
-            if (config::current().text("radar", "target_display") != "3D_Parts")
+            if (!parts3d)
                 continue;
             for (auto child : instance::children(character)) {
                 auto cls = instance::className(child);
@@ -244,7 +245,7 @@ Snapshot update(uintptr_t base) {
                     }
                     out.blips.push_back(blip);
                 }
-                if (config::current().text("radar", "target_display") != "3D_Parts")
+                if (!parts3d)
                     continue;
                 for (auto child : instance::children(model.inst)) {
                     auto cls = instance::className(child);

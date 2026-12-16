@@ -339,7 +339,7 @@ std::vector<Frame> frames(uptr base) {
         return out;
 
     for (auto player : players) {
-        if (checks::skip(player, local, config::current().whitelist.esp, friendcheck))
+        if (checks::skip(player, local, config::current().whitelist.esp, friendcheck, config::current().whitelist.espUniversal))
             continue;
 
         if (player == local) {

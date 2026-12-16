@@ -50,6 +50,14 @@ Result set(const std::string& username);
 
 }
 
+namespace position {
+
+bool save();
+bool teleport();
+int run(bool background = false);
+
+}
+
 namespace hitboxexpander {
 
 struct Saved {
@@ -146,6 +154,8 @@ struct Frames {
     std::vector<Frame> frames;
     float width = 0;
     float height = 0;
+    visual::Vec2 desyncPosition{};
+    bool hasDesyncPosition = false;
 };
 
 namespace stabilizer {
@@ -290,6 +300,7 @@ struct Patch {
 };
 
 int run(bool background = false);
+void mark();
 
 }
 
@@ -431,7 +442,7 @@ bool sameTeam(uintptr_t player, uintptr_t local);
 FriendStatus friendStatus(uintptr_t player, uintptr_t local);
 bool friends(uintptr_t player, uintptr_t local);
 bool whitelisted(uintptr_t player, const std::vector<std::string>& list);
-bool skip(uintptr_t player, uintptr_t local, const std::vector<std::string>& list, bool friendcheck);
+bool skip(uintptr_t player, uintptr_t local, const std::vector<std::string>& list, bool friendcheck, bool universal);
 
 }
 

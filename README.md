@@ -5,7 +5,7 @@
   <h1>Noxium</h1>
   <p>
     <strong>Roblox MacOS External</strong><br>
-    ARM64 & X86_64 - version-9dfb6a41b3924b16
+    ARM64 & X86_64 - version-946bb971ab374656
     https://discord.gg/urJGFzdA3s
   </p>
 </div>

@@ -61,6 +61,8 @@ struct Call {
     char format[3] = {'%', 's', 0};
 
     Frame frame;
+    float target[3]{};
+    uint32_t useTarget = 0;
 };
 
 struct Function {
@@ -124,7 +126,8 @@ bool executable(uintptr_t addr);
 bool prepare(Call& data, uintptr_t inst);
 bool method(uintptr_t object, const char* name, bool setter, Method& out);
 
-bool hit(const localplayer::Data& player, float height, bool move, Frame& frame);
+bool hit(const localplayer::Data& player, float height, bool move, Frame& frame, const Frame* target = nullptr);
+bool moveTo(const localplayer::Data& player, const Frame& frame);
 bool print(int type, const std::string& text);
 bool sendX86(X86& state, Call& data, const std::string* text = nullptr);
 

@@ -259,7 +259,10 @@ std::vector<int> Data::binding(const char* group, const char* field) const {
 }
 
 void Data::read() {
-    whitelist.universal = boolean("whitelist", "universal");
+    whitelist.aimbotUniversal = boolean("whitelist", "aimbot_universal");
+    whitelist.espUniversal = boolean("whitelist", "esp_universal");
+    whitelist.hitboxexpanderUniversal = boolean("whitelist", "hitboxexpander_universal");
+    whitelist.radarUniversal = boolean("whitelist", "radar_universal");
     whitelist.players = strings("whitelist", "players");
     whitelist.aimbot = strings("whitelist", "aimbot");
     whitelist.esp = strings("whitelist", "esp");
@@ -296,6 +299,7 @@ void Data::read() {
     aimbot.friendcheck = boolean("aimbot", "friendcheck");
     aimbot.alivecheck = boolean("aimbot", "alivecheck");
     aimbot.wallcheck = boolean("aimbot", "wallcheck");
+    aimbot.forcefieldcheck = boolean("aimbot", "forcefieldcheck");
     aimbot.humanoids = boolean("aimbot", "humanoids");
 
     fovcircle.enabled = boolean("fovcircle", "enabled");
@@ -317,10 +321,12 @@ void Data::read() {
 
     triggerbot.enabled = boolean("triggerbot", "enabled");
     triggerbot.toggle = binding("triggerbot", "toggle");
+    triggerbot.shareAimbotChecks = boolean("triggerbot", "share_aimbot_checks");
     triggerbot.teamcheck = boolean("triggerbot", "teamcheck");
     triggerbot.friendcheck = boolean("triggerbot", "friendcheck");
     triggerbot.alivecheck = boolean("triggerbot", "alivecheck");
     triggerbot.wallcheck = boolean("triggerbot", "wallcheck");
+    triggerbot.forcefieldcheck = boolean("triggerbot", "forcefieldcheck");
     triggerbot.delay = integer("triggerbot", "delay");
     triggerbot.randomizedDelay = range("triggerbot", "randomized_delay_range");
     triggerbot.randomizedDelay.enabled = boolean("triggerbot", "randomized_delay");
@@ -365,6 +371,10 @@ void Data::read() {
     clicktp.toggle = binding("clicktp", "toggle");
     clicktp.trigger = binding("clicktp", "trigger");
 
+    antivoid.enabled = boolean("anti_void", "enabled");
+    id distance = value(*this, "anti_void", "rescue_distance");
+    antivoid.rescueDistance = distance ? std::clamp([distance floatValue], 0.0f, 10000.0f) : 100.0f;
+
     hitboxexpander.enabled = boolean("hitboxexpander", "enabled");
     hitboxexpander.size = number("hitboxexpander", "size");
     hitboxexpander.friendcheck = boolean("hitboxexpander", "friendcheck");
@@ -391,6 +401,7 @@ void Data::read() {
 
     desync.enabled = boolean("desync", "enabled");
     desync.trigger = binding("desync", "trigger");
+    desync.showPosition = boolean("desync", "show_position");
 
     chams.enabled = esp.enabled && esp.style == "Engine_Chams";
     chams.style = text("chams", "style");
@@ -403,6 +414,29 @@ void Data::read() {
 
 static bool boolean(id value) {
     return [value isKindOfClass:[NSNumber class]] && CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID();
+}
+
+static void migrateWhitelist(NSMutableDictionary* root) {
+    if (![root[@"whitelist"] isKindOfClass:[NSDictionary class]])
+        return;
+
+    NSMutableDictionary* whitelist = [root[@"whitelist"] mutableCopy];
+    id legacy = whitelist[@"universal"];
+    BOOL enabled = boolean(legacy) && [legacy boolValue];
+    for (NSString* key in @[@"aimbot_universal", @"esp_universal", @"hitboxexpander_universal", @"radar_universal"])
+        if (!whitelist[key]) whitelist[key] = @(enabled);
+    [whitelist removeObjectForKey:@"universal"];
+    root[@"whitelist"] = whitelist;
+}
+
+static void migrateDesync(NSMutableDictionary* root) {
+    if (![root[@"desync"] isKindOfClass:[NSDictionary class]])
+        return;
+
+    NSMutableDictionary* desync = [root[@"desync"] mutableCopy];
+    if (!desync[@"show_position"])
+        desync[@"show_position"] = @NO;
+    root[@"desync"] = desync;
 }
 
 static void migrateColor(NSMutableDictionary* chams) {
@@ -436,6 +470,10 @@ Data parse(const std::string& text) {
         id root = [NSJSONSerialization JSONObjectWithData:bytes options:NSJSONReadingJSON5Allowed error:nil];
         if (![root isKindOfClass:[NSDictionary class]])
             return {};
+        NSMutableDictionary* whitelistRoot = [root mutableCopy];
+        migrateWhitelist(whitelistRoot);
+        migrateDesync(whitelistRoot);
+        root = whitelistRoot;
         if ([root[@"chams"] isKindOfClass:[NSDictionary class]]) {
             NSMutableDictionary* updated = [root mutableCopy];
             NSMutableDictionary* chams = [root[@"chams"] mutableCopy];
@@ -655,7 +693,25 @@ Data State::defaults() const {
 
 bool State::update(const std::string& group, const std::string& json) {
     std::lock_guard hold(lock);
-    return updateSettings(values, group, json);
+    if (!updateSettings(values, group, json))
+        return false;
+    if (group != "whitelist")
+        return true;
+
+    NSData* bytes = [NSData dataWithBytes:json.data() length:json.size()];
+    NSDictionary* patch = [NSJSONSerialization JSONObjectWithData:bytes options:0 error:nil];
+    NSMutableDictionary* shared = [NSMutableDictionary dictionary];
+    for (NSString* name in @[@"aimbot", @"esp", @"hitboxexpander"]) {
+        NSString* toggle = [name stringByAppendingString:@"_universal"];
+        if (patch[name] && [object(values)[@"whitelist"][toggle] boolValue])
+            shared[@"players"] = patch[name];
+    }
+    if (shared.count) {
+        NSData* update = [NSJSONSerialization dataWithJSONObject:shared options:0 error:nil];
+        std::string body(static_cast<const char*>(update.bytes), update.length);
+        return updateSettings(values, group, body);
+    }
+    return true;
 }
 
 bool State::load(const std::string& json) {
@@ -669,6 +725,8 @@ bool State::load(const std::string& json) {
         Data next = values;
 
         NSMutableDictionary* normalized = [root mutableCopy];
+        migrateWhitelist(normalized);
+        migrateDesync(normalized);
         NSMutableDictionary* chams = [root[@"chams"] isKindOfClass:[NSDictionary class]] ? [root[@"chams"] mutableCopy] : nil;
         BOOL oldChamsOn = [chams[@"enabled"] boolValue];
         if (chams) {

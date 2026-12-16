@@ -1,7 +1,9 @@
 #import <ApplicationServices/ApplicationServices.h>
+#import <Cocoa/Cocoa.h>
 #include "dm.hpp"
 #include <chrono>
 #include <thread>
+#include <unistd.h>
 
 namespace triggerbot {
 
@@ -32,13 +34,17 @@ static bool over() {
             continue;
         CFNumberGetValue(ownerRef, kCFNumberIntType, &owner);
         CFNumberGetValue(layerRef, kCFNumberIntType, &layer);
-        if (owner != pid || layer != 0)
+        if (owner == getpid())
             continue;
 
         CGRect rect{};
         auto bounds = static_cast<CFDictionaryRef>(CFDictionaryGetValue(info, kCGWindowBounds));
-        if (bounds && CGRectMakeWithDictionaryRepresentation(bounds, &rect))
-            hit = CGRectContainsPoint(rect, p);
+        if (!bounds || !CGRectMakeWithDictionaryRepresentation(bounds, &rect) || !CGRectContainsPoint(rect, p))
+            continue;
+        if (owner == pid && layer == 0)
+            hit = true;
+        else
+            break;
     }
     CFRelease(windows);
     return hit;

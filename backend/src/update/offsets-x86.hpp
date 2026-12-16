@@ -29,7 +29,7 @@ https://discord.gg/urJGFzdA3s
 namespace Offsets {
 
     namespace Alloc {
-        inline constexpr uintptr_t Deallocate = 0x2e10a26;
+        inline constexpr uintptr_t Deallocate = 0x2dc02dd;
     }
 
     namespace Atmosphere {
@@ -60,14 +60,14 @@ namespace Offsets {
         inline constexpr uintptr_t CreatorId = 0x370;
         inline constexpr uintptr_t GameId = 0x378;
         inline constexpr uintptr_t GameLoaded = 0x618;
-        inline constexpr uintptr_t HasWriteLock = 0x3ce9e8e;
+        inline constexpr uintptr_t HasWriteLock = 0x3ca34d6;
         inline constexpr uintptr_t InstanceOffset = 0x1f0;
         inline constexpr uintptr_t JobId = 0x2f8;
         inline constexpr uintptr_t PlaceId = 0x380;
         inline constexpr uintptr_t PlaceVersion = 0x39c;
         inline constexpr uintptr_t PrimitiveCount = 0x5f8;
         inline constexpr uintptr_t ServerIP = 0x768;
-        inline constexpr uintptr_t SubmitTask = 0x3ce9166;
+        inline constexpr uintptr_t SubmitTask = 0x3ca27b0;
         inline constexpr uintptr_t ToRenderView1 = 0x1c0;
         inline constexpr uintptr_t ToRenderView2 = 0x8;
         inline constexpr uintptr_t ToRenderView3 = 0x28;
@@ -75,33 +75,33 @@ namespace Offsets {
     }
 
     namespace FakeDataModel {
-        inline constexpr uintptr_t Pointer = 0x7eb1cb8;
+        inline constexpr uintptr_t Pointer = 0x7ef0f78;
         inline constexpr intptr_t RealDataModel = 0x1f8;
     }
 
     namespace FastCluster {
-        inline constexpr uintptr_t MeshEntityVTableRva = 0x75d3148;
-        inline constexpr uintptr_t OcclusionFlag = 0x774fb98;
-        inline constexpr uintptr_t VTableRva = 0x75d16b0;
-        inline constexpr uintptr_t VTableRvaSub = 0x75d1770;
+        inline constexpr uintptr_t MeshEntityVTableRva = 0x7613a60;
+        inline constexpr uintptr_t OcclusionFlag = 0x7794bd8;
+        inline constexpr uintptr_t VTableRva = 0x7612048;
+        inline constexpr uintptr_t VTableRvaSub = 0x7612108;
     }
 
     namespace FastClusterBinding {
-        inline constexpr uintptr_t Owner = 0x60;
-        inline constexpr uintptr_t VTableRva = 0x75d1b30;
+        inline constexpr uintptr_t Owner = 0x50;
+        inline constexpr uintptr_t VTableRva = 0x76124d0;
     }
 
     namespace FastClusterEntity {
         inline constexpr uintptr_t AlphaByte = 0x14;
-        inline constexpr uintptr_t RenderEntityVTableRva = 0x75d6468;
+        inline constexpr uintptr_t RenderEntityVTableRva = 0x7616d18;
         inline constexpr uintptr_t RenderQueueId = 0x10;
         inline constexpr uintptr_t TechniqueArrayPtr = 0x70;
-        inline constexpr uintptr_t VTableRva = 0x75d1c30;
+        inline constexpr uintptr_t VTableRva = 0x76125d8;
     }
 
     namespace FastFlags {
-        inline constexpr uintptr_t PhysicsSenderMaxBandwidthBps = 0x7773c20;
-        inline constexpr uintptr_t S2PhysicsSenderRate = 0x76e5710;
+        inline constexpr uintptr_t PhysicsSenderMaxBandwidthBps = 0x77b2fc0;
+        inline constexpr uintptr_t S2PhysicsSenderRate = 0x77233e0;
     }
 
     namespace FriendService {
@@ -196,7 +196,7 @@ namespace Offsets {
     }
 
     namespace LogService {
-        inline constexpr uintptr_t Print = 0x2b136d5;
+        inline constexpr uintptr_t Print = 0x2aba16d;
     }
 
     namespace MaterialLayer {
@@ -232,7 +232,7 @@ namespace Offsets {
         inline constexpr uintptr_t MaxZoomDistance = 0x358;
         inline constexpr uintptr_t MinZoomDistance = 0x35c;
         inline constexpr uintptr_t ModelInstance = 0x288;
-        inline constexpr uintptr_t Mouse = 0x1250;
+        inline constexpr uintptr_t Mouse = 0x1280;
         inline constexpr uintptr_t NameDisplayDistance = 0x398;
         inline constexpr uintptr_t Team = 0x2c8;
         inline constexpr uintptr_t TeamColor = 0x3a4;
@@ -250,8 +250,8 @@ namespace Offsets {
     }
 
     namespace PrimitiveFlags {
-        inline constexpr uintptr_t Anchored = 0x2;
-        inline constexpr uintptr_t CanCollide = 0x8;
+        inline constexpr uintptr_t Anchored = 0x1;
+        inline constexpr uintptr_t CanCollide = 0x2;
     }
 
     namespace Property {
@@ -268,53 +268,53 @@ namespace Offsets {
     }
 
     namespace Reflection {
-        inline constexpr uintptr_t TextEnd = 0x5f00ed5;
-        inline constexpr uintptr_t TextStart = 0x28c0;
+        inline constexpr uintptr_t TextEnd = 0x5f01b05;
+        inline constexpr uintptr_t TextStart = 0x2ac0;
         inline constexpr uintptr_t ToStringMember = 0x10;
     }
 
     namespace RemoteEvents {
-        inline constexpr uintptr_t OnClientEvent = 0x7c5cd90;
-        inline constexpr uintptr_t OnInvokeClient = 0x76d0e40;
-        inline constexpr uintptr_t OnInvokeError = 0x76d0ee8;
-        inline constexpr uintptr_t OnInvokeSuccess = 0x76d1038;
-        inline constexpr uintptr_t UnreliableOnClientEvent = 0x7c85828;
+        inline constexpr uintptr_t OnClientEvent = 0x7ccb888;
+        inline constexpr uintptr_t OnInvokeClient = 0x7711600;
+        inline constexpr uintptr_t OnInvokeError = 0x77116a8;
+        inline constexpr uintptr_t OnInvokeSuccess = 0x77117f8;
+        inline constexpr uintptr_t UnreliableOnClientEvent = 0x7cf5040;
     }
 
     namespace RemoteMethods {
-        inline constexpr uintptr_t EventDispatch = 0x47da19c;
-        inline constexpr uintptr_t EventFireServer = 0x47da0d8;
-        inline constexpr uintptr_t FunctionDispatch = 0x47dbeca;
-        inline constexpr uintptr_t InvokeServer = 0x47da678;
-        inline constexpr uintptr_t UnreliableDispatch = 0x489dd40;
-        inline constexpr uintptr_t UnreliableFireServer = 0x489dc7c;
+        inline constexpr uintptr_t EventDispatch = 0x47e1fd8;
+        inline constexpr uintptr_t EventFireServer = 0x47e1f14;
+        inline constexpr uintptr_t FunctionDispatch = 0x47e3cc8;
+        inline constexpr uintptr_t InvokeServer = 0x47e24b0;
+        inline constexpr uintptr_t UnreliableDispatch = 0x48ab146;
+        inline constexpr uintptr_t UnreliableFireServer = 0x48ab082;
     }
 
     namespace RemoteSlots {
-        inline constexpr uintptr_t EventDispatch = 0x727bf40;
-        inline constexpr uintptr_t EventFire = 0x727c190;
-        inline constexpr uintptr_t FunctionDispatch = 0x727cb60;
-        inline constexpr uintptr_t InvokeServerDesc = 0x7c5d358;
-        inline constexpr uintptr_t UnreliableDispatch = 0x72afd50;
-        inline constexpr uintptr_t UnreliableFire = 0x72affa0;
+        inline constexpr uintptr_t EventDispatch = 0x7349160;
+        inline constexpr uintptr_t EventFire = 0x73493b0;
+        inline constexpr uintptr_t FunctionDispatch = 0x7349d80;
+        inline constexpr uintptr_t InvokeServerDesc = 0x7ccbe50;
+        inline constexpr uintptr_t UnreliableDispatch = 0x737d778;
+        inline constexpr uintptr_t UnreliableFire = 0x737d9c8;
     }
 
     namespace RemoteTypes {
-        inline constexpr uintptr_t Array = 0x7cdf8f0;
-        inline constexpr uintptr_t BinaryString = 0x7d00698;
-        inline constexpr uintptr_t Bool = 0x7cdf2e0;
-        inline constexpr uintptr_t Buffer = 0x7e327b8;
-        inline constexpr uintptr_t ContentId = 0x7cdf7f0;
-        inline constexpr uintptr_t Dictionary = 0x7cdf980;
-        inline constexpr uintptr_t Double = 0x7cdf400;
-        inline constexpr uintptr_t EnumRegistry = 0x7cdefa0;
-        inline constexpr uintptr_t Float = 0x7cdf328;
-        inline constexpr uintptr_t Instance = 0x7cdf1c0;
-        inline constexpr uintptr_t Int32 = 0x7cdf370;
-        inline constexpr uintptr_t Int64 = 0x7cdf3b8;
-        inline constexpr uintptr_t Null = 0x7cdf130;
-        inline constexpr uintptr_t Object = 0x7cdf208;
-        inline constexpr uintptr_t String = 0x7cdf448;
+        inline constexpr uintptr_t Array = 0x7d1c960;
+        inline constexpr uintptr_t BinaryString = 0x7d3e390;
+        inline constexpr uintptr_t Bool = 0x7d1c350;
+        inline constexpr uintptr_t Buffer = 0x7d3df58;
+        inline constexpr uintptr_t ContentId = 0x7d1c860;
+        inline constexpr uintptr_t Dictionary = 0x7d1c9f0;
+        inline constexpr uintptr_t Double = 0x7d1c470;
+        inline constexpr uintptr_t EnumRegistry = 0x7d1c018;
+        inline constexpr uintptr_t Float = 0x7d1c398;
+        inline constexpr uintptr_t Instance = 0x7d1c230;
+        inline constexpr uintptr_t Int32 = 0x7d1c3e0;
+        inline constexpr uintptr_t Int64 = 0x7d1c428;
+        inline constexpr uintptr_t Null = 0x7d1c1a0;
+        inline constexpr uintptr_t Object = 0x7d1c278;
+        inline constexpr uintptr_t String = 0x7d1c4b8;
     }
 
     namespace RenderView {
@@ -323,7 +323,7 @@ namespace Offsets {
     }
 
     namespace ScriptContext {
-        inline constexpr uintptr_t RequireBypass = 0xb60;
+        inline constexpr uintptr_t RequireBypass = 0xad0;
     }
 
     namespace SharedString {
@@ -337,7 +337,7 @@ namespace Offsets {
         inline constexpr uintptr_t JobName = 0x18;
         inline constexpr uintptr_t JobStart = 0xd0;
         inline constexpr uintptr_t MaxFPS = 0xb8;
-        inline constexpr uintptr_t Pointer = 0x7d30f70;
+        inline constexpr uintptr_t Pointer = 0x7d6fd18;
     }
 
     namespace Team {
@@ -350,25 +350,25 @@ namespace Offsets {
     }
 
     namespace UserInputService {
-        inline constexpr uintptr_t WindowInputState = 0x290;
+        inline constexpr uintptr_t WindowInputState = 0x298;
     }
 
     namespace VisualEngine {
         inline constexpr uintptr_t Dimensions = 0xb40;
-        inline constexpr uintptr_t Pointer = 0x7a474e8;
+        inline constexpr uintptr_t Pointer = 0x7a872c0;
         inline constexpr uintptr_t RenderView = 0xc80;
         inline constexpr uintptr_t ViewMatrix = 0x1e0;
     }
 
     namespace WindowInputState {
-        inline constexpr uintptr_t CurrentTextBox = 0x40;
+        inline constexpr uintptr_t CurrentTextBox = 0x30;
     }
 
     namespace Workspace {
-        inline constexpr uintptr_t CurrentCamera = 0x468;
-        inline constexpr uintptr_t DistributedGameTime = 0x488;
-        inline constexpr uintptr_t ReadOnlyGravity = 0x988;
-        inline constexpr uintptr_t World = 0x3d0;
+        inline constexpr uintptr_t CurrentCamera = 0x480;
+        inline constexpr uintptr_t DistributedGameTime = 0x4a0;
+        inline constexpr uintptr_t ReadOnlyGravity = 0x9a8;
+        inline constexpr uintptr_t World = 0x3e8;
     }
 
     namespace World {
@@ -380,13 +380,13 @@ namespace Offsets {
     }
 
     namespace WorldRoot {
-        inline constexpr uintptr_t FindPartOnRayWithIgnoreListBoundDesc = 0x7ccf010;
-        inline constexpr uintptr_t FindPartOnRayWithIgnoreListFn = 0x1119ff6;
-        inline constexpr uintptr_t FindPartOnRayWithWhitelistBoundDesc = 0x7ccf0e8;
-        inline constexpr uintptr_t FindPartOnRayWithWhitelistFn = 0x111a07c;
+        inline constexpr uintptr_t FindPartOnRayWithIgnoreListBoundDesc = 0x7bfac28;
+        inline constexpr uintptr_t FindPartOnRayWithIgnoreListFn = 0x8229ea;
+        inline constexpr uintptr_t FindPartOnRayWithWhitelistBoundDesc = 0x7bfad00;
+        inline constexpr uintptr_t FindPartOnRayWithWhitelistFn = 0x822a70;
         inline constexpr uintptr_t FunctionPointerOffset = 0xa8;
-        inline constexpr uintptr_t RaycastBoundDesc = 0x7cce438;
-        inline constexpr uintptr_t RaycastFn = 0x11206f4;
+        inline constexpr uintptr_t RaycastBoundDesc = 0x7bfa050;
+        inline constexpr uintptr_t RaycastFn = 0x8292ca;
     }
 
 }

@@ -25,7 +25,10 @@
 
 {
     "whitelist": {
-        "universal": false,
+        "aimbot_universal": false,
+        "esp_universal": false,
+        "hitboxexpander_universal": false,
+        "radar_universal": false,
         "players": [],
         "aimbot": [],
         "esp": [],
@@ -63,6 +66,7 @@
         "friendcheck": false,
         "alivecheck": true,
         "wallcheck": false,
+        "forcefieldcheck": false,
         "humanoids": false
     },
 
@@ -93,10 +97,12 @@
     "triggerbot": {
         "enabled": false,
         "toggle": "F3",
+        "share_aimbot_checks": false,
         "teamcheck": true,
         "friendcheck": false,
         "alivecheck": true,
         "wallcheck": true,
+        "forcefieldcheck": false,
         "delay": 1, // milliseconds
         "randomized_delay": false,
         "randomized_delay_range": "1-28",
@@ -159,6 +165,11 @@
         "toggle": "F6"
     },
 
+    "anti_void": {
+        "enabled": false,
+        "rescue_distance": 100
+    },
+
     "gravity": {
         "enabled": false,
         "toggle": "",
@@ -215,7 +226,8 @@
 
     "desync": {
         "enabled": false,
-        "trigger": "E"
+        "trigger": "E",
+        "show_position": false
     },
 
     "chams": {

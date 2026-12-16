@@ -2339,7 +2339,9 @@ export function FeatureGrid({ featureId, values = {}, layout: layoutOverride, on
     };
     const write = (item, next) => {
         if (item.validate && !item.validate(next)) return;
+        const targetId = item.sharedToggle && item.sharedList && flag(item.sharedToggle) ? item.sharedList : item.id;
         onValueChange?.(keyOf(item), next);
+        if (targetId !== item.id) onValueChange?.(`${featureId}.${targetId}`, next);
         item.sync?.(next, flag).forEach(([id, value]) => onValueChange?.(`${featureId}.${id}`, value));
         const event = next ? "on" : "off";
         for (const rule of item.rules ?? []) {

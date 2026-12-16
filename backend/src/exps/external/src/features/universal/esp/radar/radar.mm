@@ -152,7 +152,7 @@ static uint8_t shadeFace(Vert a, Vert b, Vert c) {
     return static_cast<uint8_t>(t * 255.0f + 0.5f);
 }
 
-static void triangle(std::vector<float>& zbuf, std::vector<uint8_t>& shade, std::vector<std::array<float, 3>>& tint, int w, int h, Vert a, Vert b, Vert c, uint8_t s, const float* color) {
+static void triangle(std::vector<float>& zbuf, std::vector<uint8_t>& shade, std::vector<std::array<float, 3>>& tint, int w, int h, Vert a, Vert b, Vert c, uint8_t s, const float* color, std::vector<std::array<float, 3>>* team = nullptr, const float* teamColor = nullptr) {
     float minx = std::floor(std::min({a.x, b.x, c.x}));
     float maxx = std::ceil(std::max({a.x, b.x, c.x}));
     float miny = std::floor(std::min({a.y, b.y, c.y}));
@@ -184,15 +184,17 @@ static void triangle(std::vector<float>& zbuf, std::vector<uint8_t>& shade, std:
                 zbuf[i] = z;
                 shade[i] = s;
                 tint[i] = {color[0], color[1], color[2]};
+                if (team && teamColor)
+                    (*team)[i] = {teamColor[0], teamColor[1], teamColor[2]};
             }
         }
     }
 }
 
-static void quad(std::vector<float>& zbuf, std::vector<uint8_t>& shade, std::vector<std::array<float, 3>>& tint, int w, int h, Vert v0, Vert v1, Vert v2, Vert v3, const float* color) {
+static void quad(std::vector<float>& zbuf, std::vector<uint8_t>& shade, std::vector<std::array<float, 3>>& tint, int w, int h, Vert v0, Vert v1, Vert v2, Vert v3, const float* color, std::vector<std::array<float, 3>>* team = nullptr, const float* teamColor = nullptr) {
     uint8_t s = shadeFace(v0, v1, v2);
-    triangle(zbuf, shade, tint, w, h, v0, v1, v2, s, color);
-    triangle(zbuf, shade, tint, w, h, v0, v2, v3, s, color);
+    triangle(zbuf, shade, tint, w, h, v0, v1, v2, s, color, team, teamColor);
+    triangle(zbuf, shade, tint, w, h, v0, v2, v3, s, color, team, teamColor);
 }
 
 extern "C" void drawRadar(NSRect bounds) {
@@ -235,9 +237,13 @@ extern "C" void drawRadar(NSRect bounds) {
     const float ox = (float)panel.origin.x;
     const float oy = (float)panel.origin.y;
 
-    std::vector<float> zbuf((size_t)bw * (size_t)bh, std::numeric_limits<float>::infinity());
-    std::vector<uint8_t> shade((size_t)bw * (size_t)bh, 0);
-    std::vector<std::array<float, 3>> tint((size_t)bw * (size_t)bh, {0.2f, 0.22f, 0.25f});
+    const size_t pixelCount = (size_t)bw * (size_t)bh;
+    static std::vector<float> zbuf, pDepth, rDepth, fDepth;
+    static std::vector<uint8_t> shade, pShade, rShade, fShade;
+    static std::vector<std::array<float, 3>> tint, pTint, pTeam, rTint, fTint;
+    zbuf.assign(pixelCount, std::numeric_limits<float>::infinity());
+    shade.assign(pixelCount, 0);
+    tint.assign(pixelCount, {0.2f, 0.22f, 0.25f});
 
     static constexpr int kFaces[6][4] = {
         {0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4},
@@ -269,37 +275,32 @@ extern "C" void drawRadar(NSRect bounds) {
         }
     }
 
-    std::vector<float> pDepth((size_t)bw * (size_t)bh, std::numeric_limits<float>::infinity());
-    std::vector<uint8_t> pShade((size_t)bw * (size_t)bh, 0);
-    std::vector<std::array<float, 3>> pTint((size_t)bw * (size_t)bh);
-    std::vector<std::array<float, 3>> pTeam((size_t)bw * (size_t)bh);
-    std::vector<float> tDepth((size_t)bw * (size_t)bh, std::numeric_limits<float>::infinity());
-    std::vector<uint8_t> tShade((size_t)bw * (size_t)bh, 0);
+    pDepth.assign(pixelCount, std::numeric_limits<float>::infinity());
+    pShade.assign(pixelCount, 0);
+    pTint.assign(pixelCount, {0, 0, 0});
+    pTeam.assign(pixelCount, {0, 0, 0});
     if (config::current().text("radar", "target_display") == "3D_Parts") {
         for (const auto& box : snap.players) {
             if (snap.orbiting) {
                 for (const auto& face : kFaces) {
                     if (box.cornerOk[face[0]] && box.cornerOk[face[1]] && box.cornerOk[face[2]] && box.cornerOk[face[3]]) {
-                        quad(pDepth, pShade, pTint, bw, bh, toVert(box, face[0]), toVert(box, face[1]), toVert(box, face[2]), toVert(box, face[3]), box.color);
-                        quad(tDepth, tShade, pTeam, bw, bh, toVert(box, face[0]), toVert(box, face[1]), toVert(box, face[2]), toVert(box, face[3]), box.team);
+                        quad(pDepth, pShade, pTint, bw, bh, toVert(box, face[0]), toVert(box, face[1]), toVert(box, face[2]), toVert(box, face[3]), box.color, &pTeam, box.team);
                     }
                 }
             } else if (box.cornerOk[2] && box.cornerOk[3] && box.cornerOk[7] && box.cornerOk[6]) {
                 auto a = toVert(box, 2), b = toVert(box, 3), c = toVert(box, 7), d = toVert(box, 6);
-                triangle(pDepth, pShade, pTint, bw, bh, a, b, c, 255, box.color);
-                triangle(pDepth, pShade, pTint, bw, bh, a, c, d, 255, box.color);
-                triangle(tDepth, tShade, pTeam, bw, bh, a, b, c, 255, box.team);
-                triangle(tDepth, tShade, pTeam, bw, bh, a, c, d, 255, box.team);
+                triangle(pDepth, pShade, pTint, bw, bh, a, b, c, 255, box.color, &pTeam, box.team);
+                triangle(pDepth, pShade, pTint, bw, bh, a, c, d, 255, box.color, &pTeam, box.team);
             }
         }
     }
 
-    std::vector<float> rDepth((size_t)bw * (size_t)bh, std::numeric_limits<float>::infinity());
-    std::vector<uint8_t> rShade((size_t)bw * (size_t)bh, 0);
-    std::vector<std::array<float, 3>> rTint((size_t)bw * (size_t)bh);
-    std::vector<float> fDepth((size_t)bw * (size_t)bh, std::numeric_limits<float>::infinity());
-    std::vector<uint8_t> fShade((size_t)bw * (size_t)bh, 0);
-    std::vector<std::array<float, 3>> fTint((size_t)bw * (size_t)bh);
+    rDepth.assign(pixelCount, std::numeric_limits<float>::infinity());
+    rShade.assign(pixelCount, 0);
+    rTint.assign(pixelCount, {0, 0, 0});
+    fDepth.assign(pixelCount, std::numeric_limits<float>::infinity());
+    fShade.assign(pixelCount, 0);
+    fTint.assign(pixelCount, {0, 0, 0});
     if (!snap.orbiting) {
         for (const auto& box : snap.boxes) {
             if (!box.roof || !box.cornerOk[0] || !box.cornerOk[1] || !box.cornerOk[2] || !box.cornerOk[3])
@@ -318,6 +319,36 @@ extern "C" void drawRadar(NSRect bounds) {
     unsigned char* px = [rep bitmapData];
     if (px) {
         float alpha = 1.0f;
+        const bool playerGlow = config::current().radar.playerGlow && config::current().text("radar", "target_display") == "3D_Parts";
+        static std::vector<float> glowMap;
+        static std::vector<std::array<float, 3>> glowTint;
+        if (playerGlow) {
+            glowMap.assign(pixelCount, 0.0f);
+            glowTint.assign(pixelCount, {0, 0, 0});
+            for (int y = 0; y < bh; ++y) {
+                for (int x = 0; x < bw; ++x) {
+                    size_t src = (size_t)y * (size_t)bw + (size_t)x;
+                    if (!pShade[src])
+                        continue;
+                    for (int dy = -4; dy <= 4; ++dy) {
+                        int ny = y + dy;
+                        if (ny < 0 || ny >= bh)
+                            continue;
+                        for (int dx = -4; dx <= 4; ++dx) {
+                            int nx = x + dx;
+                            if (nx < 0 || nx >= bw)
+                                continue;
+                            float value = std::max(0.0f, 0.55f - std::sqrt(float(dx * dx + dy * dy)) * 0.1f);
+                            size_t dst = (size_t)ny * (size_t)bw + (size_t)nx;
+                            if (value > glowMap[dst]) {
+                                glowMap[dst] = value;
+                                glowTint[dst] = pTeam[src];
+                            }
+                        }
+                    }
+                }
+            }
+        }
         static std::vector<float> roofFade;
         static int lastW = 0, lastH = 0;
         static auto fadeTime = std::chrono::steady_clock::now();
@@ -370,21 +401,10 @@ extern "C" void drawRadar(NSRect bounds) {
                     px[o + 3] = 255;
                     continue;
                 }
-                float glow = 0;
-                size_t near = 0;
-                for (int dy = -4; dy <= 4; ++dy) {
-                    for (int dx = -4; dx <= 4; ++dx) {
-                        int nx = x + dx, ny = y + dy;
-                        if (nx < 0 || ny < 0 || nx >= bw || ny >= bh)
-                            continue;
-                        size_t n = (size_t)ny * (size_t)bw + (size_t)nx;
-                        float value = pShade[n] ? std::max(0.0f, 0.55f - std::sqrt(float(dx * dx + dy * dy)) * 0.1f) : 0;
-                        if (value > glow) { glow = value; near = n; }
-                    }
-                }
-                if (glow > 0 && config::current().radar.playerGlow) {
+                float glow = playerGlow ? glowMap[i] : 0.0f;
+                if (glow > 0) {
                     for (int c = 0; c < 3; ++c)
-                        px[o + c] = static_cast<uint8_t>(px[o + c] * (1.0f - glow) + pTeam[near][c] * 255.0f * glow);
+                        px[o + c] = static_cast<uint8_t>(px[o + c] * (1.0f - glow) + glowTint[i][c] * 255.0f * glow);
                     px[o + 3] = std::max<uint8_t>(px[o + 3], static_cast<uint8_t>(glow * 255.0f));
                 }
             }

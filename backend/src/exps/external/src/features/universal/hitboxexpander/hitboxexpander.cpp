@@ -77,7 +77,7 @@ int run(bool background) {
 
         std::unordered_set<uptr> seen;
         for (auto player : gov::players()) {
-            if (checks::skip(player, local.player, config::current().whitelist.hitboxexpander, settings.friendcheck))
+            if (checks::skip(player, local.player, config::current().whitelist.hitboxexpander, settings.friendcheck, config::current().whitelist.hitboxexpanderUniversal))
                 continue;
             if (player == local.player && !settings.allowLocalplayer)
                 continue;

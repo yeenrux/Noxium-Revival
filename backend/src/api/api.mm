@@ -79,6 +79,18 @@ Client::Client(const config::Data& defaults) : settings(std::make_shared<config:
     server.route = [this](const std::string& method, const std::string& path, const std::string& body) -> std::pair<int, std::string> {
         auto attached = std::atomic_load(&handle);
 
+        if (path == "position/save" || path == "position/teleport") {
+            if (!attached)
+                return {503, {}};
+
+            bind(this);
+            if (method != "POST")
+                return {405, {}};
+
+            bool ok = path == "position/save" ? position::save() : position::teleport();
+            return ok ? std::pair{200, std::string("{\"ok\":true}")} : std::pair{409, std::string("{\"error\":\"position unavailable\"}")};
+        }
+
         if (path == "players" || path.rfind("players/", 0) == 0) {
             if (!attached)
                 return {503, {}};
@@ -167,8 +179,14 @@ void Client::clear() {
     remote->stop();
     flying = false;
     moved = false;
+    rescuing = false;
     silentTarget = 0;
     click = false;
+    {
+        std::lock_guard hold(positionLock);
+        savedPosition = {};
+        hasSavedPosition = false;
+    }
     input = false;
     inputId = UINT64_MAX;
     game = 0;

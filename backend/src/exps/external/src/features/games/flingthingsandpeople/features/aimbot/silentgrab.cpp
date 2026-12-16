@@ -71,7 +71,7 @@ bool pick(uptr& target, visual::Vec3& point) {
     for (auto other : gov::players()) {
         if (other == player.player || (config::current().aimbot.teamcheck && checks::sameTeam(other, player.player)))
             continue;
-        if (checks::skip(other, player.player, config::current().whitelist.aimbot, config::current().aimbot.friendcheck))
+        if (checks::skip(other, player.player, config::current().whitelist.aimbot, config::current().aimbot.friendcheck, config::current().whitelist.aimbotUniversal))
             continue;
 
         auto character = gov::character(other);

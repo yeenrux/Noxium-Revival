@@ -103,6 +103,10 @@ export const readAll = () => request("GET", "export");
 
 export const listPlayers = () => request("GET", "players");
 
+export const savePosition = () => request("POST", "position/save", {});
+
+export const teleportToSavedPosition = () => request("POST", "position/teleport", {});
+
 export const getInstances = (path = "instances") => request("GET", path.replace(/^\/+/, ""));
 
 const bindingFields = new Set(["toggle", "trigger", "forward", "back", "left", "right", "up", "down"]);

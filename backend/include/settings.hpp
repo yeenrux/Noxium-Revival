@@ -13,7 +13,10 @@ struct Range {
 
 struct Values {
     struct {
-        bool universal{};
+        bool aimbotUniversal{};
+        bool espUniversal{};
+        bool hitboxexpanderUniversal{};
+        bool radarUniversal{};
         std::vector<std::string> players;
         std::vector<std::string> aimbot;
         std::vector<std::string> esp;
@@ -48,6 +51,7 @@ struct Values {
         bool friendcheck{};
         bool alivecheck{};
         bool wallcheck{};
+        bool forcefieldcheck{};
         bool humanoids{};
     } aimbot;
 
@@ -75,10 +79,12 @@ struct Values {
     struct {
         bool enabled{};
         std::vector<int> toggle;
+        bool shareAimbotChecks{};
         bool teamcheck{};
         bool friendcheck{};
         bool alivecheck{};
         bool wallcheck{};
+        bool forcefieldcheck{};
         int delay{};
         Range randomizedDelay{};
         Range randomizedReactionTime{};
@@ -133,6 +139,7 @@ struct Values {
         bool enabled{};
         std::vector<int> toggle;
         std::vector<int> trigger;
+        bool showPosition{};
     } desync;
 
     struct {
@@ -140,6 +147,11 @@ struct Values {
         std::vector<int> toggle;
         std::vector<int> trigger;
     } clicktp;
+
+    struct {
+        bool enabled{};
+        float rescueDistance{};
+    } antivoid;
 
     struct {
         bool enabled{};

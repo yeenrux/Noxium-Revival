@@ -7,6 +7,19 @@ extern "C" void updateFrames(uintptr_t base) {
     if (!client)
         return;
     auto& frames = client->frames;
+    frames.hasDesyncPosition = false;
+    if (config::current().desync.enabled && config::current().desync.showPosition) {
+        visual::Vec3 pos{};
+        bool hasPos = false;
+        {
+            std::lock_guard hold(client->desyncLock);
+            pos = client->desyncPosition;
+            hasPos = client->hasDesyncPosition;
+        }
+        visual::State state{};
+        if (hasPos && visual::state(base, state) && visual::project(state, pos, frames.desyncPosition))
+            frames.hasDesyncPosition = true;
+    }
     bool menu = false;
     bool open = localplayer::menuIsOpened(menu) && !menu;
     if (open && features::on(features::Name::Esp) && !config::current().chams.enabled)
@@ -15,9 +28,13 @@ extern "C" void updateFrames(uintptr_t base) {
         frames.frames.clear();
 
     if (config::current().radar.enabled) {
-        static int tick = 0;
-        bool refresh = !radar::orbit() || radar::isDragging() || ((++tick) & 1);
+        static auto radarTime = std::chrono::steady_clock::now();
+        auto now = std::chrono::steady_clock::now();
+        bool parts3d = config::current().text("radar", "target_display") == "3D_Parts";
+        auto interval = radar::isDragging() ? std::chrono::milliseconds(33) : std::chrono::milliseconds(100);
+        bool refresh = !parts3d || now - radarTime >= interval;
         if (refresh) {
+            radarTime = now;
             auto snap = radar::update(base);
             std::lock_guard hold(client->radarLock);
             client->radar = std::move(snap);
@@ -34,7 +51,7 @@ extern "C" void updateFrames(uintptr_t base) {
     }
 
     visual::State state{};
-    if (config::current().fovcircle.enabled || config::current().radar.enabled)
+    if (config::current().fovcircle.enabled || config::current().radar.enabled || (config::current().desync.enabled && config::current().desync.showPosition))
         visual::state(base, state);
     frames.width = state.width;
     frames.height = state.height;
@@ -60,7 +77,7 @@ extern "C" uintptr_t rbxBase() { return memory::base(); }
 
 extern "C" bool showOverlay() {
     bool menu = false;
-    return (localplayer::menuIsOpened(menu) && !menu && features::on(features::Name::Esp) && !config::current().chams.enabled) || config::current().fovcircle.enabled || config::current().radar.enabled;
+    return (localplayer::menuIsOpened(menu) && !menu && features::on(features::Name::Esp) && !config::current().chams.enabled) || config::current().fovcircle.enabled || config::current().radar.enabled || (config::current().desync.enabled && config::current().desync.showPosition);
 }
 
 namespace overlay {

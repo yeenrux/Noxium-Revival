@@ -19,9 +19,9 @@ bool whitelisted(uintptr_t player, const std::vector<std::string>& list) {
     return std::find(list.begin(), list.end(), name) != list.end();
 }
 
-bool skip(uintptr_t player, uintptr_t local, const std::vector<std::string>& list, bool friendcheck) {
+bool skip(uintptr_t player, uintptr_t local, const std::vector<std::string>& list, bool friendcheck, bool universal) {
     const auto& whitelist = config::current().whitelist;
-    const auto& players = whitelist.universal ? whitelist.players : list;
+    const auto& players = universal ? whitelist.players : list;
     return whitelisted(player, players) || (player != local && friendcheck && friends(player, local));
 }
 

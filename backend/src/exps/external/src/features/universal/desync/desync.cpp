@@ -1,4 +1,5 @@
 #include "dm.hpp"
+#include <cmath>
 #include <chrono>
 #include <thread>
 #include <limits>
@@ -69,6 +70,7 @@ int run(bool) {
             }
         }
         if (!on) {
+            mark();
             set(rate, 1, 1, 1000);
             set(bandwidth, 1, 100, 100000000);
             on = true;
@@ -79,6 +81,7 @@ int run(bool) {
         const auto& cfg = config::current().desync;
         bool active = input::focused() && input::key(cfg.trigger);
         if (active != burst) {
+            if (!active) mark();
             set(rate, active ? 120 : 1, 1, 1000);
             int32_t value = 1;
             if (active)

@@ -85,7 +85,12 @@ __attribute__((always_inline)) inline void run(Call* data) {
 
     auto hit = reinterpret_cast<Frame (*)(uintptr_t)>(data->hit);
     auto frame = hit(data->mouse);
-    frame.value[10] += data->height;
+    if (data->useTarget) {
+        for (int i = 0; i < 3; ++i)
+            frame.value[i + 9] = data->target[i];
+    } else {
+        frame.value[10] += data->height;
+    }
 
     for (int i = 9; i < 12; ++i) {
         if (!__builtin_isfinite(frame.value[i]))

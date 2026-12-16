@@ -412,7 +412,7 @@ int run(bool background) {
         std::unordered_set<uptr> want;
 
         for (auto player : gov::players()) {
-            if (checks::skip(player, local.player, config::current().whitelist.esp, filters.friendcheck))
+            if (checks::skip(player, local.player, config::current().whitelist.esp, filters.friendcheck, config::current().whitelist.espUniversal))
                 continue;
             if (player == local.player && !filters.allowLocalplayer)
                 continue;

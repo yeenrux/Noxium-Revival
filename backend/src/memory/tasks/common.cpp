@@ -269,7 +269,7 @@ bool prepare(Call& data, uintptr_t inst) {
     return memory::valid(data.game) && executable(data.check) && executable(data.submit);
 }
 
-bool hit(const localplayer::Data& player, float height, bool move, Frame& frame) {
+bool hit(const localplayer::Data& player, float height, bool move, Frame& frame, const Frame* target) {
     auto* client = api::current();
 
     if (!client || !memory::valid(player.player) || !std::isfinite(height))
@@ -303,6 +303,14 @@ bool hit(const localplayer::Data& player, float height, bool move, Frame& frame)
     data.mouseAt = Offsets::Player::Mouse;
     data.mouseOff = hit.off;
     data.height = height;
+    if (target) {
+        data.useTarget = 1;
+        for (int i = 0; i < 3; ++i) {
+            data.target[i] = target->value[i + 9];
+            if (!std::isfinite(data.target[i]))
+                return false;
+        }
+    }
 
     if (!memory::valid(data.players))
         return false;
@@ -337,6 +345,15 @@ bool hit(const localplayer::Data& player, float height, bool move, Frame& frame)
     frame = data.frame;
 
     return true;
+}
+
+bool moveTo(const localplayer::Data& player, const Frame& frame) {
+    Frame out;
+    auto* client = api::current();
+    bool ok = hit(player, 0, true, out, &frame);
+    if (ok && client)
+        client->moved = true;
+    return ok;
 }
 
 bool print(int type, const std::string& text) {

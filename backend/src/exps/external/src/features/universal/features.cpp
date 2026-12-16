@@ -24,6 +24,7 @@ void start() {
 
     for (auto run : {
         infjump::run,
+        position::run,
         noclip::run,
         triggerbot::run,
         wallcheck::run,
@@ -44,7 +45,8 @@ void start() {
 }
 
 void update() {
-    humanoid::run(true);
+    if (!api::current()->rescuing.load())
+        humanoid::run(true);
     workspace::run(true);
     fullbright::run();
     fov::run();

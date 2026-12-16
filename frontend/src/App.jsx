@@ -9,11 +9,11 @@ import { Sidebar, Switcher, Tab, Search, Explorer, Notifications, Modal, Manager
 import { externalTabs, executorTabs } from "./utils/tabs";
 import { allTabs, initialTabState, isOpenInGroup, tabReducer, visibleOpenIds } from "./utils/tabState";
 import { searchIndex } from "./utils/searchIndex";
-import { bindings, importConfig, readAll, resetAll, resetFeatureDefaults, send, subscribe } from "./utils/backend";
+import { bindings, importConfig, readAll, resetAll, resetFeatureDefaults, savePosition, send, subscribe, teleportToSavedPosition } from "./utils/backend";
 import { getSetting, loadLayout, setPanelState, setSetting } from "./utils/layoutStore";
 import { applyActiveTheme, resolveToken, isTokenGradient, isGradient } from "./utils/themeTokens";
 import { loadComponentStyles } from "./utils/componentStyles";
-import { topLevelToggleKeys } from "./utils/features";
+import { features, topLevelToggleKeys } from "./utils/features";
 import { notify } from "./utils/notifications";
 import { setShift } from "./utils/shiftState";
 import "./App.css";
@@ -27,6 +27,25 @@ const nextConfigName = (names) => {
   let number = 2;
   while (taken.has(`new config (${number})`)) number += 1;
   return `New Config (${number})`;
+};
+
+const flattenFeatureItems = (sections) =>
+  sections.flatMap((section) => [section, ...flattenFeatureItems(section.sections ?? section.children ?? [])]);
+
+const sharedWhitelistKeys = (data) => {
+  const whitelist = data?.whitelist;
+  if (!whitelist || typeof whitelist !== "object" || !Array.isArray(whitelist.players)) return [];
+  const keys = [];
+  for (const [featureId, feature] of Object.entries(features)) {
+    for (const item of flattenFeatureItems(feature.columns?.flat?.() ?? [])) {
+      if (!item.sharedList || !item.sharedToggle || item.kind !== "list") continue;
+      const toggle = item.sharedToggle;
+      const toggleItem = flattenFeatureItems(feature.columns?.flat?.() ?? []).find((entry) => entry.id === toggle);
+      const [group, field] = [].concat(toggleItem?.api ?? []);
+      if (group && field && whitelist[field] && whitelist.players) keys.push(`${featureId}.${item.id}`);
+    }
+  }
+  return keys;
 };
 
 const currentConfigContents = async () => {
@@ -257,13 +276,24 @@ function App() {
     });
     setValues((current) => {
       let next = current;
+      const sharedKeys = new Set(sharedWhitelistKeys(data));
       for (const [key, { feature, field, invert }] of Object.entries(bindings)) {
+        if (sharedKeys.has(key)) continue;
         const stored = data[feature]?.[field];
         const value = invert && typeof stored === "boolean" ? !stored : stored;
         if (value === undefined || same(value, current[key])) continue;
         if (!force && now - (touched.current[key] ?? 0) < 1000) continue;
         if (next === current) next = { ...current };
         next[key] = value;
+      }
+      const players = data?.whitelist?.players;
+      if (Array.isArray(players)) {
+        for (const key of sharedKeys) {
+          if (same(players, current[key])) continue;
+          if (!force && now - (touched.current[key] ?? 0) < 1000) continue;
+          if (next === current) next = { ...current };
+          next[key] = players;
+        }
       }
       return next;
     });
@@ -412,6 +442,23 @@ function App() {
   };
 
   const handleAction = useCallback(async (id, host) => {
+    if (id === "savePosition") {
+      try {
+        await savePosition();
+        notify({ title: "position saved" });
+      } catch (error) {
+        notify({ title: "could not save position", message: error instanceof Error ? error.message : String(error), error });
+      }
+      return;
+    }
+    if (id === "returnToPosition") {
+      try {
+        await teleportToSavedPosition();
+      } catch (error) {
+        notify({ title: "could not return", message: error instanceof Error ? error.message : String(error), error });
+      }
+      return;
+    }
     if (id === "testNotification") {
       notify({ title: "test notification", message: "this is what a notification looks like" });
       return;

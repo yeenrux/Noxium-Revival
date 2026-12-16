@@ -132,11 +132,13 @@ bool pick(uptr& target, const visual::State& state, const visual::Vec2& center, 
 
         if (locked && player != target)
             continue;
-        if (checks::skip(player, localplayer.player, config::current().whitelist.aimbot, config::current().aimbot.friendcheck))
+        if (checks::skip(player, localplayer.player, config::current().whitelist.aimbot, config::current().aimbot.friendcheck, config::current().whitelist.aimbotUniversal))
             continue;
 
         auto model = gov::character(player);
         if (config::current().aimbot.teamcheck && checks::sameTeam(player, localplayer.player))
+            continue;
+        if (config::current().aimbot.forcefieldcheck && instance::findFirstChildOfClass(model, "ForceField"))
             continue;
         auto humanoid = config::current().aimbot.alivecheck || part != "Head" ? gov::humanoid(model) : 0;
         if (config::current().aimbot.alivecheck && !checks::alive(humanoid))

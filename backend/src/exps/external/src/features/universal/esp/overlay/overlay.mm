@@ -244,6 +244,32 @@ extern "C" void drawFrames(NSRect bounds, NSPoint mouse) {
         return;
     const auto& frames = client->frames.frames;
 
+    if (config::current().desync.enabled && config::current().desync.showPosition && client->frames.hasDesyncPosition) {
+        auto local = localplayer::get();
+        float team[3] = {0.949f, 0.953f, 0.953f};
+        if (memory::valid(local.player)) teams::color(local.player, team);
+        NSColor* teamColor = [NSColor colorWithSRGBRed:team[0] green:team[1] blue:team[2] alpha:1.0f];
+        CGFloat sx = bounds.size.width / fmaxf(client->frames.width, 1.0f);
+        CGFloat sy = bounds.size.height / fmaxf(client->frames.height, 1.0f);
+        NSPoint point = NSMakePoint(client->frames.desyncPosition.x * sx, client->frames.desyncPosition.y * sy);
+        NSBezierPath* marker = [NSBezierPath bezierPath];
+        for (int i = 0; i < 10; ++i) {
+            CGFloat angle = (CGFloat)(-M_PI_2 + i * M_PI / 5.0);
+            CGFloat radius = i % 2 == 0 ? 10.0f : 4.0f;
+            NSPoint vertex = NSMakePoint(point.x + cos(angle) * radius, point.y + sin(angle) * radius);
+            if (i == 0)
+                [marker moveToPoint:vertex];
+            else
+                [marker lineToPoint:vertex];
+        }
+        [marker closePath];
+        [[NSColor colorWithSRGBRed:team[0] * 0.42f green:team[1] * 0.42f blue:team[2] * 0.42f alpha:0.9f] setFill];
+        marker.lineWidth = 2.0f;
+        [teamColor setStroke];
+        [marker fill];
+        [marker stroke];
+    }
+
     for (const auto& frame : frames) {
         if (frame.width <= 0 || frame.height <= 0 || bounds.size.width <= 0 || bounds.size.height <= 0)
             continue;
