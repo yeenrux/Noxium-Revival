@@ -75,7 +75,7 @@ static uptr scriptContext() {
     return dump::one(found);
 }
 
-static uptr bytecodeField(const std::vector<uptr>& scripts, uptr& str) {
+static uptr bytecodeField(const std::vector<uptr>& scripts, uptr& str, bool match = false) {
     std::map<uptr, int> bytecodeHits;
     std::map<uptr, int> stringHits;
     int usable = 0;
@@ -86,7 +86,7 @@ static uptr bytecodeField(const std::vector<uptr>& scripts, uptr& str) {
         for (uptr off = 0x80; off < 0x280; off += 8) {
             auto value = memory::read<uptr>(inst + off);
             uptr at = 0;
-            if (!bytecodeObject(value, at))
+            if (!bytecodeObject(value, at) || (match && at != str))
                 continue;
             hits.push_back(off);
             inner = at;
@@ -118,22 +118,10 @@ static uptr bytecodeField(const std::vector<uptr>& scripts, uptr& str) {
 }
 
 void scan() {
-    auto workspace = services::WorkspaceService();
-    auto module = child(workspace, "ModuleScript");
-    auto local = child(workspace, "LocalScript");
     auto allModules = ofClass(dump::game, "ModuleScript");
-    std::vector<uptr> modules;
-    std::vector<uptr> locals;
-
-    if (memory::valid(module) && instance::className(module) == "ModuleScript")
-        modules.push_back(module);
-    else
-        modules = allModules;
-
-    if (memory::valid(local) && instance::className(local) == "LocalScript")
-        locals.push_back(local);
-    else
-        locals = ofClass(dump::game, "LocalScript");
+    auto allLocals = ofClass(dump::game, "LocalScript");
+    auto modules = allModules;
+    auto locals = allLocals;
 
     if (modules.empty() || locals.empty())
         dump::couldntFind();
@@ -141,7 +129,8 @@ void scan() {
     uptr moduleStr = 0;
     uptr localStr = 0;
     auto bytecode = bytecodeField(modules, moduleStr);
-    auto localBytecode = bytecodeField(locals, localStr);
+    localStr = moduleStr;
+    auto localBytecode = bytecodeField(locals, localStr, true);
     if (moduleStr != localStr)
         dump::couldntFind();
 

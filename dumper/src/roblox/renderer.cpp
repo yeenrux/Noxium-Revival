@@ -119,11 +119,37 @@ void scan() {
     renderer::Layout layout{};
     uptr alpha = 0;
     if (arch::isX86()) {
-        auto change = memory::read<uptr>(memory::base() + binding + 0x38);
-        std::array<uint8_t, 11> owner{};
-        if (!memory::read(change, owner.data(), owner.size()) || owner[0] != 0x48 || owner[1] != 0x8b || owner[2] != 0x4f || owner[4] != 0x80 || owner[5] != 0xb9)
+        std::map<uptr, size_t> owners;
+        for (uptr slot = 0; slot < 0x400; slot += 8) {
+            auto method = memory::read<uptr>(memory::base() + binding + slot);
+            if (!text(method))
+                continue;
+            std::array<uint8_t, 0x100> code{};
+            if (!memory::read(method, code.data(), code.size()))
+                continue;
+            for (size_t i = 0; i + 4 < code.size(); ++i) {
+                if (code[i] != 0x48 || code[i + 1] != 0x8b || (code[i + 2] & 0xf8) != 0x40 || (code[i + 2] & 7) != 7)
+                    continue;
+                auto off = static_cast<uptr>(code[i + 3]);
+                bool checked = false;
+                for (size_t j = i + 4; j + 2 < std::min(code.size(), i + 20); ++j)
+                    checked |= code[j] == 0x80 && code[j + 1] == 0xb9;
+                owners[off] += checked ? 4 : 1;
+            }
+        }
+        size_t best = 0;
+        bool tied = false;
+        for (auto [off, score] : owners) {
+            if (score > best) {
+                layout.owner = off;
+                best = score;
+                tied = false;
+            } else if (score == best) {
+                tied = true;
+            }
+        }
+        if (!best || tied)
             dump::couldntFind();
-        layout.owner = owner[3];
 
         auto submit = memory::read<uptr>(memory::base() + entity + 0x30);
         std::array<uint8_t, 0x200> code{};

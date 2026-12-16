@@ -158,12 +158,22 @@ renderer::Layout rendererLayout(uptr table, uptr binding) {
     found.front().raster = states[0][0];
     found.front().blend = states[0][1];
 
-    auto change = memory::read<uptr>(binding + 0x38);
-    auto owner = memory::read<uint32_t>(change);
-    auto flag = memory::read<uint32_t>(change + 4);
-    if ((owner & 0xffc003ff) != 0xf9400003 || (flag & 0xffc003e0) != 0x39400060)
+    std::set<uptr> owners;
+    for (uptr slot = 0; slot < 0x400; slot += 8) {
+        auto method = memory::read<uptr>(binding + slot);
+        if (!memory::inImage(method))
+            continue;
+        for (uptr at = method; at < method + 0x100; at += 4) {
+            auto op = memory::read<uint32_t>(at);
+            if ((op & 0xffc003ff) == 0xf9400000 && ((op >> 5) & 0x1f) == 0)
+                owners.insert(((op >> 10) & 0xfff) * 8);
+            if ((op & 0xfffffc1f) == 0xd65f0000)
+                break;
+        }
+    }
+    if (owners.empty())
         dump::couldntFind();
-    found.front().owner = ((owner >> 10) & 0xfff) * 8;
+    found.front().owner = *owners.rbegin();
     return found.front();
 }
 

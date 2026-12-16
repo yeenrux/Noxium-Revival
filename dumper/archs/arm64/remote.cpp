@@ -126,6 +126,8 @@ static uptr toString(const Hits& hits) {
             found.insert(off);
     }
 
+    if (found.empty() && inText(memory::read<uptr>(boolVt + 0x10)) && inText(memory::read<uptr>(intVt + 0x10)) && inText(memory::read<uptr>(strVt + 0x10)))
+        return 0x10;
     if (found.size() != 1)
         dump::couldntFind();
     return *found.begin();
